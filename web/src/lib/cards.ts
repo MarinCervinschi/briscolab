@@ -28,3 +28,9 @@ const RANKS = [
 export function cardName(card: Card): string {
 	return m.card_name({ rank: RANKS[card.rank - 1](), suit: card.suit });
 }
+
+/** The card's name with its article, for the middle of a sentence: "il Tre di spade", "l'Asso di coppe". */
+export function theCard(card: Card): string {
+	const name = cardName(card);
+	return card.rank === 1 ? m.card_the_asso({ card: name }) : m.card_the({ card: name });
+}

@@ -6,11 +6,28 @@ description: Imagines 100 possible deals and tries each card on all of them.
 PIMC stands for _perfect-information Monte Carlo_. The bot does not know which cards the opponent holds or the
 order of the deck, but it knows which cards it has not seen yet. So it imagines:
 
-1. **It deals at random** the cards it does not know between the opponent's hand and the deck, consistent with
-   everything it has seen. That gives one possible deal, face up. It prepares 100.
-2. **It tries each of its cards** on all 100. After the card, the game goes on with Hard for both sides while the
-   deck lasts, then with [Endgame](/en/lab/endgame)'s exact play.
-3. **It plays the card** it ends with the most points with, summed over the 100 deals.
+<PimcSteps>
+	<Step title="It starts from what it knows">
+		It sees its three cards, the card the opponent played and the briscola. It does not
+		know where the other cards are: in the opponent's hand or in the deck.
+	</Step>
+	<Step title="It imagines a deal">
+		It deals at random the cards it has not seen between the opponent's hand and the
+		deck, consistent with everything it has seen. That gives one possible deal, face up.
+	</Step>
+	<Step title="It tries each of its cards">
+		On that deal it plays each of its cards and takes the game to the end: Hard plays
+		both sides while the deck lasts, then [Endgame](/en/lab/endgame)'s exact play. For
+		each card it notes the points it ends with.
+	</Step>
+	<Step title="It does this on 100 deals">
+		It tries the same cards on 100 imagined deals. Each cell of the grid is one card on
+		one deal: the bluer it is, the more points it made.
+	</Step>
+	<Step title="It plays the card with the most points">
+		It adds up each card's points over the 100 deals and plays the one with the most.
+	</Step>
+</PimcSteps>
 
 Every card is tried on the same 100 deals, so the difference between two cards does not depend on which deals came
 up. Once the deck is empty it plays exactly, like Endgame. Its generator starts from a seed, so a game can be
@@ -32,5 +49,5 @@ Over 10 000 duplicate deals it beats every rule bot, is level with ISMCTS and lo
 | Endgame | 64.6% ± 0.6  | +9.6 points     |
 | ISMCTS  | 49.9% ± 0.7  | −0.1 points     |
 
-It has no level on the site: the Expert level plays ISMCTS, which is as strong and can stop after any number of
-simulations.
+It has no level on the site: the Expert level plays ISMCTS, which is as strong. In the [arena](/en/arena) you can
+watch it play the other bots.

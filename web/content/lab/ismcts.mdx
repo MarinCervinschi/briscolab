@@ -9,12 +9,33 @@ carta su tutte costruisce un unico albero delle carte giocate dai due, dal suo p
 
 ## Un'iterazione
 
-1. **Immagina una smazzata nuova**, coerente con quello che ha visto.
-2. **Scende nell'albero** tra le carte giocabili in quella smazzata, scegliendo con UCB1: preferisce le carte che
-   finora hanno reso di più, ma prova anche quelle provate poco.
-3. **Aggiunge una carta** all'albero.
-4. **Finisce la partita** come PIMC: Hard per entrambi finché c'è il mazzo, poi il calcolo esatto.
-5. **Riporta il risultato** su ogni carta del percorso: la parte dei 120 punti con cui chiude chi l'ha giocata.
+<IsmctsSteps>
+	<Step title="Immagina una smazzata nuova">
+		A ogni iterazione distribuisce di nuovo le carte che non ha visto, in modo coerente
+		con quello che ha visto. Nella figura, la mano che immagina per l'avversario in
+		un'iterazione presa a esempio.
+	</Step>
+	<Step title="Scende nell'albero">
+		Parte dalle sue carte e scende tra quelle giocabili in questa smazzata, scegliendo
+		con UCB1: preferisce le carte che finora hanno reso di più, ma prova anche quelle
+		provate poco. La linea bianca (nera nel tema chiaro) è il percorso.
+	</Step>
+	<Step title="Aggiunge una carta">
+		Dove il percorso arriva a una carta mai provata, la aggiunge all'albero: un nodo
+		nuovo a ogni iterazione.
+	</Step>
+	<Step title="Finisce la partita">
+		Da lì gioca come PIMC: Hard per entrambi finché c'è il mazzo, poi il calcolo esatto.
+	</Step>
+	<Step title="Segna il risultato">
+		Su ogni carta del percorso segna una visita in più e i punti, sui 120, con cui
+		chiude chi l'ha giocata.
+	</Step>
+	<Step title="Lo ripete 1000 volte">
+		L'albero cresce dove le carte rendono di più. Alla fine la linea arancione segna il
+		percorso più visitato: il bot gioca la carta da cui parte.
+	</Step>
+</IsmctsSteps>
 
 Dopo 1000 iterazioni gioca la carta più visitata. A mazzo finito gioca esattamente, come [Endgame](/lab/endgame).
 

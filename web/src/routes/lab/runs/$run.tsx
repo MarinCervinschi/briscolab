@@ -12,10 +12,10 @@ import {
 	PairTable,
 	Ratings,
 	VersusChampion,
-	botName,
 	count,
 } from "@/components/lab/charts";
 import { LabLayout } from "@/components/lab/layout";
+import { botName } from "@/lib/bots";
 import { loadTree } from "@/lib/lab/loaders";
 import { getRun } from "@/lib/lab/results";
 import { m } from "@/paraglide/messages";
@@ -27,6 +27,9 @@ export const Route = createFileRoute("/lab/runs/$run")({
 		if (!getRun(params.run)) throw notFound();
 		return loadTree({ data: getLocale() });
 	},
+	head: ({ params }) => ({
+		meta: [{ title: `${params.run} · ${m.lab_runs()} · Briscolab Lab` }],
+	}),
 	component: RunPage,
 });
 

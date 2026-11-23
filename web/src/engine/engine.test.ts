@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { CONSULTED, LEADER, answer, botSeeds, position } from "./consult";
 import init, { Session } from "./pkg/briscolab_wasm";
-import type { BotName, Reasoning, View } from "./types";
+import type { BotName, Reasoning, Trace, View } from "./types";
 
 beforeAll(async () => {
 	await init({
@@ -122,9 +123,61 @@ describe("the engine in WebAssembly", () => {
 		);
 	});
 
+	it("reports PIMC's deals as it tries them, and keeps them all for a trace", () => {
+		const session = new Session(5);
+		session.seatBot(0, "pimc:40", 9);
+		session.think();
+		session.step(15);
+		const partial = JSON.parse(session.reasoning()) as Extract<
+			Reasoning,
+			{ kind: "sampling" }
+		>;
+		expect(partial.deals).toBe(15);
+		expect(partial.budget).toBe(40);
+		expect(partial.samples[0].deal).toBe(15);
+		expect(partial.samples[0].points).toHaveLength(partial.cards.length);
+		while (!session.done()) session.step(100);
+		const trace = JSON.parse(session.trace()) as Extract<Trace, { kind: "sampling" }>;
+		expect(trace.deals).toHaveLength(40);
+		expect(trace.deck).toHaveLength(40);
+	});
+
+	it("keeps an ISMCTS trace only when asked", () => {
+		const session = new Session(5);
+		session.seatBot(0, "ismcts:50", 9);
+		session.think();
+		while (!session.done()) session.step(100);
+		expect(() => session.trace()).toThrow(/keeps no trace/);
+		session.thinkTraced();
+		while (!session.done()) session.step(100);
+		const trace = JSON.parse(session.trace()) as Extract<Trace, { kind: "search" }>;
+		expect(trace.iterations).toHaveLength(50);
+		expect(trace.nodes[0]).toEqual({ card: null, mover: null, parent: null });
+	});
+
 	it("rejects a card the player does not hold", () => {
 		const session = new Session(3);
 		const notMine = view(session, 1).hand[0].index;
 		expect(() => session.play(notMine)).toThrow(/does not hold/);
+	});
+});
+
+describe("one hand put to several bots", () => {
+	it("answers with the card a watched game against Hard plays second", () => {
+		for (const seed of [3, 1658]) {
+			for (const bot of CONSULTED) {
+				const watched = new Session(seed);
+				playOut(watched, [LEADER, bot], botSeeds(seed));
+				// Seat 0 leads the first trick, so its cards are the lead and the reply.
+				const [lead, reply] = view(watched).tricks[0].cards;
+				expect(position(Session, seed).lead.index).toBe(lead.index);
+				expect(answer(Session, seed, bot).card).toBe(reply.index);
+			}
+		}
+	});
+
+	it("gives the same answers every time", () => {
+		const once = CONSULTED.map(bot => answer(Session, 7, bot));
+		expect(CONSULTED.map(bot => answer(Session, 7, bot))).toEqual(once);
 	});
 });

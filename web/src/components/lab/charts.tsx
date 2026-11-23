@@ -1,3 +1,4 @@
+import { botName } from "@/lib/bots";
 import { cn } from "@/lib/cn";
 import {
 	type Interval,
@@ -7,33 +8,24 @@ import {
 	ranking,
 	scoreAgainst,
 } from "@/lib/lab/results";
+import { count } from "@/lib/numbers";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 
 // The Lab's charts, drawn with HTML and CSS in the site's colours (DESIGN.md) and rendered with the page: no library
 // and no script, and the labels keep their size on a phone.
 
-const NAMES: Record<string, string> = {
-	random: "Random",
-	greedy: "Greedy",
-	hard: "Hard",
-	endgame: "Endgame",
-	pimc: "PIMC",
-	ismcts: "ISMCTS",
-	ppo: "PPO",
-};
-
-export const botName = (bot: string) => NAMES[bot] ?? bot;
-
 const number = (x: number, digits: number) =>
 	x.toLocaleString(getLocale(), {
 		minimumFractionDigits: digits,
 		maximumFractionDigits: digits,
 	});
-export const count = (x: number) => x.toLocaleString(getLocale());
-const pct = (x: number) => `${number(x * 100, 1)}%`;
+export { count };
+export const pct = (x: number) => `${number(x * 100, 1)}%`;
 const plusMinus = (i: Interval, scale = 100) =>
 	number(((i.high - i.low) / 2) * scale, 1);
+/** A score with half its 95% interval, as the Lab writes it: `59,7% ± 0,7`. */
+export const scoreText = (s: Interval) => `${pct(s.mean)} ± ${plusMinus(s)}`;
 
 function useRun(name: string): Run {
 	const run = getRun(name);
@@ -114,7 +106,7 @@ export function VersusChampion({ run: name }: { run: string }) {
 					list: others
 						.map(b => {
 							const s = scoreAgainst(run, b, champion)!;
-							return `${botName(b)} ${pct(s.mean)} ± ${plusMinus(s)}`;
+							return `${botName(b)} ${scoreText(s)}`;
 						})
 						.join(", "),
 				})}
@@ -125,32 +117,9 @@ export function VersusChampion({ run: name }: { run: string }) {
 					return (
 						<div key={bot} className={WIDE_ROW}>
 							<span className="text-sm">{botName(bot)}</span>
-							<span className="relative h-5">
-								{[0.25, 0.75].map(t => (
-									<span
-										key={t}
-										className="bg-fd-border absolute inset-y-0 w-px"
-										style={{ left: at(t) }}
-									/>
-								))}
-								<span
-									className="border-signal absolute inset-y-[-4px] border-l border-dashed"
-									style={{ left: at(0.5) }}
-								/>
-								<span
-									className="bg-data absolute top-1/2 h-1 -translate-y-1/2 rounded-full"
-									style={{ left: at(s.low), width: at(s.high - s.low) }}
-								/>
-								<span
-									className={cn(
-										"border-data absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2",
-										decisive(s) ? "bg-data" : "bg-fd-background"
-									)}
-									style={{ left: at(s.mean) }}
-								/>
-							</span>
+							<ScoreTrack score={s} />
 							<span className="text-fd-muted-foreground text-right font-mono text-sm whitespace-nowrap tabular-nums">
-								{pct(s.mean)} ± {plusMinus(s)}
+								{scoreText(s)}
 							</span>
 						</div>
 					);
@@ -175,6 +144,37 @@ export function VersusChampion({ run: name }: { run: string }) {
 				{m.lab_caption_versus({ champion: botName(champion) })}
 			</figcaption>
 		</figure>
+	);
+}
+
+/** A score on a track from 0 to 100%: the interval as a line, the mean as a dot, filled when the interval is clear of 50%. */
+export function ScoreTrack({ score: s }: { score: Interval }) {
+	const at = (x: number) => `${x * 100}%`;
+	return (
+		<span className="relative block h-5">
+			{[0.25, 0.75].map(t => (
+				<span
+					key={t}
+					className="bg-fd-border absolute inset-y-0 w-px"
+					style={{ left: at(t) }}
+				/>
+			))}
+			<span
+				className="border-signal absolute inset-y-[-4px] border-l border-dashed"
+				style={{ left: at(0.5) }}
+			/>
+			<span
+				className="bg-data absolute top-1/2 h-1 -translate-y-1/2 rounded-full"
+				style={{ left: at(s.low), width: at(s.high - s.low) }}
+			/>
+			<span
+				className={cn(
+					"border-data absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2",
+					decisive(s) ? "bg-data" : "bg-fd-background"
+				)}
+				style={{ left: at(s.mean) }}
+			/>
+		</span>
 	);
 }
 

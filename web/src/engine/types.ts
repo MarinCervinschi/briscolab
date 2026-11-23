@@ -60,6 +60,16 @@ export type Reasoning =
 			hypotheses: { iteration: number; hand: Card[]; points: number }[];
 	  }
 	| {
+			kind: "sampling";
+			/** The deals tried so far. */
+			deals: number;
+			budget: number;
+			cards: { card: Card; expectedPoints: number }[];
+			/** The latest deals, newest first: the hand imagined for the opponent, and each card's points in the order of
+			 * `cards`. */
+			samples: { deal: number; hand: Card[]; points: number[] }[];
+	  }
+	| {
 			kind: "network";
 			cards: { card: Card; probability: number }[];
 			/** What goes in, 0 to 1: the hand, the table, the cards played, the known card, the briscola, its points,
@@ -71,6 +81,33 @@ export type Reasoning =
 			width: number;
 	  };
 
-/** The bots the engine knows by name; `ismcts:<n>` sets the iterations. */
+/** The bots the engine knows by name; `pimc:<n>` sets the deals and `ismcts:<n>` the iterations. */
 export type BotName =
-	"random" | "greedy" | "hard" | "endgame" | "ismcts" | `ismcts:${number}` | "ppo";
+	| "random"
+	| "greedy"
+	| "hard"
+	| "endgame"
+	| "pimc"
+	| `pimc:${number}`
+	| "ismcts"
+	| `ismcts:${number}`
+	| "ppo";
+
+/** A whole search, kept for replaying it: every deal PIMC tried, or ISMCTS's tree and every iteration. Cards are
+ * indices into `deck`. */
+export type Trace =
+	| {
+			kind: "sampling";
+			deck: Card[];
+			cards: number[];
+			/** Each card's points on the deal, in the order of `cards`. */
+			deals: { hand: number[]; points: number[] }[];
+	  }
+	| {
+			kind: "search";
+			deck: Card[];
+			/** In creation order; the first is the root, with nothing in it. */
+			nodes: { card: number | null; mover: number | null; parent: number | null }[];
+			/** `path` runs from one of the bot's cards down the tree, as indices into `nodes`. */
+			iterations: { hand: number[]; path: number[]; points: number }[];
+	  };

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 
+import { Atmosphere } from "@/components/atmosphere";
 import { BotAvatar } from "@/components/bot-avatar";
 import { AbandonDialog } from "@/components/game/abandon-dialog";
 import { PlacesContext, newPlaces, reducedMotion } from "@/components/game/moving-card";
@@ -20,6 +21,7 @@ import {
 	Status,
 	TableCards,
 } from "@/components/game/table";
+import { ChevronLeftIcon, CloseIcon, TreeIcon } from "@/components/icons";
 import { SoundToggle } from "@/components/sound-toggle";
 import { ENGINE_VERSION, trackGameEnd } from "@/lib/analytics";
 import { forecast } from "@/lib/game/reasoning";
@@ -27,6 +29,7 @@ import { BOT, type GameState } from "@/lib/game/runner";
 import { useGame } from "@/lib/game/use-game";
 import { LEVELS, parseLevel } from "@/lib/levels";
 import { playSound } from "@/lib/sound";
+import { pageTitle } from "@/lib/title";
 import { m } from "@/paraglide/messages";
 
 export const Route = createFileRoute("/play")({
@@ -36,6 +39,17 @@ export const Route = createFileRoute("/play")({
 			typeof search.seed === "number" && Number.isInteger(search.seed)
 				? search.seed
 				: undefined,
+	}),
+	head: ({ match }) => ({
+		meta: [
+			{
+				title: pageTitle(
+					m.arena_level({
+						level: LEVELS.find(l => l.id === match.search.level)!.name(),
+					})
+				),
+			},
+		],
 	}),
 	// The game runs in the browser only: the shell is prerendered, the table is not.
 	ssr: false,
@@ -140,13 +154,14 @@ function Game({
 	if (!state || !view || !runner) {
 		return (
 			<main className="text-text-soft flex min-h-dvh flex-col items-center justify-center gap-5 px-4 text-center">
+				<Atmosphere />
 				<p role={state?.error ? "alert" : "status"}>
 					{state?.error ? m.game_error({ message: state.error }) : m.game_loading()}
 				</p>
 				{state?.error && (
 					<Link
-						to="/"
-						className="bg-text text-ground flex h-11 items-center rounded-full px-6 font-semibold"
+						to="/arena"
+						className="action flex h-11 items-center rounded-full px-6 font-semibold"
 					>
 						{m.game_back()}
 					</Link>
@@ -155,7 +170,7 @@ function Game({
 		);
 	}
 
-	const home = () => void navigate({ to: "/" });
+	const home = () => void navigate({ to: "/arena" });
 	const leave = () => (state.phase === "over" ? home() : setLeaving(true));
 	const trickNo = Math.min(view.tricks.length + (state.lastTrick ? 0 : 1), 20);
 	const reasoningPanel = (
@@ -172,6 +187,7 @@ function Game({
 	return (
 		<PlacesContext value={places}>
 			<div className="game-sizes flex min-h-dvh flex-col">
+				<Atmosphere />
 				<header className="lg:glass sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 px-4 lg:px-7">
 					<button
 						type="button"
@@ -179,17 +195,7 @@ function Game({
 						aria-label={m.game_abandon()}
 						className="glass relative grid size-11 place-items-center rounded-full lg:hidden"
 					>
-						<svg
-							width="18"
-							height="18"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="2"
-							aria-hidden="true"
-						>
-							<path d="M15 18l-6-6 6-6" />
-						</svg>
+						<ChevronLeftIcon size={18} />
 					</button>
 					<span className="hidden text-xl font-bold tracking-tight lg:block">
 						Briscolab
@@ -210,22 +216,7 @@ function Game({
 						aria-label={m.game_reasoning()}
 						className="glass relative grid h-11 shrink-0 place-items-center rounded-full px-3 text-sm font-medium sm:px-4 lg:ml-2 xl:hidden"
 					>
-						<svg
-							width="18"
-							height="18"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="2"
-							strokeLinecap="round"
-							aria-hidden="true"
-							className="sm:hidden"
-						>
-							<circle cx="6" cy="6" r="2" />
-							<circle cx="18" cy="12" r="2" />
-							<circle cx="6" cy="18" r="2" />
-							<path d="M8 6.8 16 11M8 17.2 16 13" />
-						</svg>
+						<TreeIcon size={18} className="sm:hidden" />
 						<span className="hidden sm:inline">{m.game_reasoning()}</span>
 					</button>
 					<button
@@ -257,6 +248,7 @@ function Game({
 								<Status
 									state={state}
 									stage={stage}
+									avatar={<BotAvatar bot={level.engine} className="size-6" />}
 									onSkip={() => runner.skipThinking()}
 								/>
 								<div className="flex flex-1 items-center gap-3 lg:gap-6">
@@ -281,7 +273,7 @@ function Game({
 
 					<aside
 						aria-label={m.reasoning_title()}
-						className="bg-surface sticky top-22 hidden max-h-[calc(100dvh-7rem)] flex-col gap-6 self-start overflow-y-auto overscroll-contain rounded-[28px] p-7 xl:flex"
+						className="panel hidden max-h-[calc(100dvh-7rem)] flex-col gap-6 self-start overflow-y-auto overscroll-contain rounded-[28px] p-7 xl:sticky xl:top-22 xl:flex"
 					>
 						<h2 className="text-xl font-semibold">{m.reasoning_title()}</h2>
 						{reasoningPanel}
@@ -310,17 +302,7 @@ function Game({
 									onClick={() => setSheetOpen(false)}
 									className="bg-raised grid size-11 place-items-center rounded-full"
 								>
-									<svg
-										width="16"
-										height="16"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										strokeWidth="2"
-										aria-hidden="true"
-									>
-										<path d="M6 6l12 12M18 6L6 18" />
-									</svg>
+									<CloseIcon size={16} />
 								</button>
 							</div>
 							{reasoningPanel}

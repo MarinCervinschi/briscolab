@@ -9,13 +9,34 @@ each card on all of them it builds one tree of the cards both sides play, from i
 
 ## One iteration
 
-1. **It imagines a new deal**, consistent with what it has seen.
-2. **It goes down the tree** among the cards legal in that deal, choosing by UCB1: it prefers the cards that have
-   paid best so far, but also tries those tried little.
-3. **It adds one card** to the tree.
-4. **It finishes the game** as PIMC does: Hard for both sides while the deck lasts, then exact play.
-5. **It reports the result** to every card on the path: the share of the 120 points the side that played it ends
-   with.
+<IsmctsSteps>
+	<Step title="It imagines a new deal">
+		At every iteration it deals the cards it has not seen again, consistent with what it
+		has seen. In the figure, the hand it imagines for the opponent in one example
+		iteration.
+	</Step>
+	<Step title="It goes down the tree">
+		It starts from its own cards and goes down among those legal in this deal, choosing
+		by UCB1: it prefers the cards that have paid best so far, but also tries the ones it
+		has rarely tried. The white line (black in the light theme) is the path.
+	</Step>
+	<Step title="It adds one card">
+		Where the path reaches a card never tried, it adds it to the tree: one new node at
+		every iteration.
+	</Step>
+	<Step title="It finishes the game">
+		From there it plays as PIMC does: Hard for both sides while the deck lasts, then
+		exact play.
+	</Step>
+	<Step title="It records the result">
+		On every card of the path it records one more visit and the points, out of 120, that
+		the side that played it ends with.
+	</Step>
+	<Step title="It does this 1000 times">
+		The tree grows where the cards pay best. At the end the orange line marks the most
+		visited path: the bot plays the card it starts from.
+	</Step>
+</IsmctsSteps>
 
 After 1000 iterations it plays its most visited card. Once the deck is empty it plays exactly, like
 [Endgame](/en/lab/endgame).

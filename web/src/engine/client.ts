@@ -1,3 +1,4 @@
+import type { Answer, Position } from "./consult";
 import type { Request, Response } from "./protocol";
 import type { BotName, Reasoning, View } from "./types";
 
@@ -9,6 +10,12 @@ export class Engine {
 	private worker = new Worker(new URL("./worker.ts", import.meta.url), {
 		type: "module",
 	});
+	private fail: ((error: Error) => void) | null = null;
+
+	constructor() {
+		// A worker that cannot load, or that throws outside a request, fails the request in flight.
+		this.worker.onerror = event => this.fail?.(new Error(event.message || "worker"));
+	}
 
 	/** A new game: the player in seat 0, `bot` in seat 1. Returns what the player sees. */
 	newGame(seed: number, bot: BotName, botSeed: number): Promise<View> {
@@ -39,6 +46,27 @@ export class Engine {
 		);
 	}
 
+	/** Puts the hand of `seed` to the consulted bots: the position comes first, then each bot's answer as it is
+	 * ready. Answers to an earlier seed still on their way are dropped. */
+	consult(
+		seed: number,
+		on: { position: (position: Position) => void; answer: (answer: Answer) => void }
+	): Promise<void> {
+		return new Promise((resolve, reject) => {
+			this.fail = reject;
+			this.worker.onmessage = (event: MessageEvent<Response>) => {
+				const response = event.data;
+				if (response.type === "error") reject(new Error(response.message));
+				else if (response.type === "position") {
+					if (response.position.seed === seed) on.position(response.position);
+				} else if (response.type === "answer") {
+					if (response.seed === seed) on.answer(response.answer);
+				} else if (response.type === "consulted" && response.seed === seed) resolve();
+			};
+			this.worker.postMessage({ type: "consult", seed } satisfies Request);
+		});
+	}
+
 	terminate() {
 		this.worker.terminate();
 	}
@@ -48,6 +76,7 @@ export class Engine {
 		onThinking?: (reasoning: Reasoning) => void
 	): Promise<Response> {
 		return new Promise((resolve, reject) => {
+			this.fail = reject;
 			this.worker.onmessage = (event: MessageEvent<Response>) => {
 				const response = event.data;
 				if (response.type === "thinking") onThinking?.(response.reasoning);

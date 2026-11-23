@@ -8,9 +8,11 @@ const out = new URL("../public/bots", import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
 
 const BOTS = {
+	random: { seed: "random-1", colour: "949ea4" },
 	greedy: { seed: "greedy-1", colour: "fc734d" },
 	hard: { seed: "hard-1", colour: "6fb7df" },
 	endgame: { seed: "endgame-1", colour: "0297de" },
+	pimc: { seed: "pimc-1", colour: "0277b0" },
 	ismcts: { seed: "ismcts-1", colour: "f2f6f8" },
 	ppo: { seed: "ppo-1", colour: "c24a26" },
 };

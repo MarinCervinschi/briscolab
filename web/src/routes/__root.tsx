@@ -3,6 +3,7 @@ import { MotionConfig } from "motion/react";
 
 import { NotFoundPage } from "@/components/not-found";
 import { umamiScript } from "@/lib/analytics";
+import { useSpotlight } from "@/lib/motion";
 import { THEME_SCRIPT } from "@/lib/settings";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
@@ -37,6 +38,7 @@ export const Route = createRootRoute({
 });
 
 function RootDocument({ children }: { children: React.ReactNode }) {
+	useSpotlight();
 	return (
 		// The theme script below sets data-theme before React hydrates.
 		<html lang={getLocale()} suppressHydrationWarning>

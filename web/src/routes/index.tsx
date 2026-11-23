@@ -1,126 +1,173 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Link, createFileRoute } from "@tanstack/react-router";
 
+import { Atmosphere } from "@/components/atmosphere";
 import { BotAvatar } from "@/components/bot-avatar";
+import { ArrowRightIcon, GithubIcon, PauseIcon, PlayIcon } from "@/components/icons";
+import { Deal } from "@/components/landing/deal";
+import { Hero } from "@/components/landing/hero";
+import { Ratings } from "@/components/landing/ratings";
+import { Training } from "@/components/landing/training";
+import { Ways } from "@/components/landing/ways";
+import { REPOSITORY, SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { botName } from "@/lib/bots";
 import { cn } from "@/lib/cn";
-import { LEVELS, WATCH_BOTS, type WatchBot } from "@/lib/levels";
+import { LEADERBOARD_RUN, getRun, ranking } from "@/lib/lab/results";
+import { useReveal } from "@/lib/motion";
 import { m } from "@/paraglide/messages";
+import { getLocale } from "@/paraglide/runtime";
 
-export const Route = createFileRoute("/")({ component: Home });
+export const Route = createFileRoute("/")({
+	head: () => ({ meta: [{ title: `Briscolab · ${m.footer_about()}` }] }),
+	component: Landing,
+});
 
-function Home() {
+const BUILT_WITH = ["Rust", "WebAssembly", "PyTorch", "MLflow"];
+
+/**
+ * The landing page (DESIGN.md, "Landing"): what the lab made, shown by pieces of the game's own interface that
+ * replay real hands. Its one action is the way into the arena.
+ */
+function Landing() {
+	const page = useRef<HTMLDivElement>(null);
+	useReveal(page);
 	return (
-		<main className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-10 px-4 py-6 sm:gap-12 sm:px-8">
-			<SiteHeader current="play" />
-			<section className="flex flex-col gap-5 pt-4 sm:pt-12">
-				<h1 className="text-6xl font-bold tracking-[-0.045em] sm:text-8xl">
-					{m.home_title()}
-				</h1>
-				<p className="max-w-2xl text-lg leading-relaxed">{m.home_lead()}</p>
-			</section>
-			<ul className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-				{LEVELS.map(level => (
-					<li key={level.id} className="last:col-span-2 sm:last:col-span-1">
-						<Link
-							to="/play"
-							search={{ level: level.id, seed: undefined }}
-							className="bg-surface hover:bg-raised flex h-28 flex-col justify-between rounded-[20px] p-5 transition-colors"
-						>
-							<span className="flex items-start justify-between gap-2">
-								<span className="text-lg font-semibold">{level.name()}</span>
-								<BotAvatar bot={level.engine} className="-mt-1 -mr-1 size-10" />
-							</span>
-							<span className="text-text-soft font-mono text-sm">{level.bot}</span>
-						</Link>
-					</li>
-				))}
-			</ul>
-			<WatchPicker />
-			<footer className="text-text-soft mt-auto text-sm sm:pt-8">
-				<Link
-					to="/credits"
-					className="hover:text-text underline-offset-4 hover:underline"
-				>
-					{m.home_credits()}
-				</Link>
-			</footer>
-		</main>
-	);
-}
-
-/** Two bots to watch against each other, then the game. */
-function WatchPicker() {
-	const [first, setFirst] = useState<WatchBot>("endgame");
-	const [second, setSecond] = useState<WatchBot>("ismcts");
-	// One column per seat, facing each other across "vs": the second mirrors the first.
-	const pick = (
-		id: string,
-		label: string,
-		value: WatchBot,
-		onChange: (bot: WatchBot) => void,
-		mirrored: boolean
-	) => (
-		<div className={cn("flex min-w-0 flex-col gap-2", mirrored && "items-end")}>
-			<span id={id} className="text-text-soft text-sm">
-				{label}
-			</span>
-			<div
-				role="radiogroup"
-				aria-labelledby={id}
-				className="flex w-full flex-col gap-1.5"
-			>
-				{WATCH_BOTS.map(bot => (
-					<button
-						key={bot.engine}
-						type="button"
-						role="radio"
-						aria-checked={value === bot.engine}
-						onClick={() => onChange(bot.engine)}
-						className={cn(
-							"flex h-12 min-w-0 items-center gap-1.5 rounded-2xl px-1 text-sm font-medium transition-colors min-[380px]:gap-2 min-[380px]:px-1.5 min-[380px]:text-base sm:gap-3 sm:px-2",
-							mirrored && "flex-row-reverse text-right",
-							value === bot.engine
-								? "bg-raised text-text ring-text ring-2 ring-inset"
-								: "text-text-soft hover:bg-raised/60 hover:text-text"
-						)}
-					>
-						<BotAvatar
-							bot={bot.engine}
-							className="size-7 min-[380px]:size-8 sm:size-9"
-						/>
-						<span className="truncate">{bot.name}</span>
-					</button>
-				))}
+		<div ref={page} className="overflow-x-clip">
+			<Atmosphere />
+			<div className="relative z-20 px-4 pt-6 sm:px-8">
+				<SiteHeader />
+			</div>
+			<main id="main" tabIndex={-1} className="focus:outline-none">
+				<Hero />
+				<Deal />
+				<Ways />
+				<Ratings />
+				<Training />
+				<Close />
+			</main>
+			<div className="px-4 pb-8 sm:px-8">
+				<SiteFooter wordmark />
 			</div>
 		</div>
 	);
-	return (
-		<section className="bg-surface flex flex-col gap-6 rounded-[24px] p-6">
-			<div className="flex flex-col gap-2">
-				<h2 className="text-2xl font-semibold">{m.home_watch_title()}</h2>
-				<p className="text-text-soft max-w-2xl leading-relaxed">
-					{m.home_watch_body()}
-				</p>
-			</div>
-			<div className="grid max-w-xl grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-6">
-				{pick("watch-first", m.home_watch_first(), first, setFirst, false)}
-				<span
-					aria-hidden="true"
-					className="text-signal font-mono text-lg font-semibold"
-				>
-					{m.watch_versus()}
-				</span>
-				{pick("watch-second", m.home_watch_second(), second, setSecond, true)}
-			</div>
-			<Link
-				to="/watch"
-				search={{ bots: `${first},${second}`, seed: undefined }}
-				className="bg-text text-ground flex h-11 items-center justify-center self-stretch rounded-full px-6 font-semibold whitespace-nowrap transition-transform active:scale-95 sm:self-start"
+}
+
+/** The close: the action once more, over the seven robots passing by, then what the site is made with. */
+function Close() {
+	const run = getRun(LEADERBOARD_RUN)!;
+	const bots = ranking(run);
+	const [still, setStill] = useState(false);
+	const robots = (hidden: boolean) =>
+		bots.map(bot => (
+			<li
+				key={`${bot}-${hidden}`}
+				aria-hidden={hidden || undefined}
+				className="bg-ground/60 flex h-14 shrink-0 items-center gap-3 rounded-full pr-5 pl-2"
 			>
-				{m.home_watch_go()}
-			</Link>
+				<BotAvatar bot={bot} className="size-10" />
+				<span className="font-semibold">{botName(bot)}</span>
+				<span className="text-text-soft font-mono text-sm tabular-nums">
+					{`${run.ratings[bot] < 0 ? "−" : "+"}${Math.abs(Math.round(run.ratings[bot])).toLocaleString(getLocale())}`}
+				</span>
+			</li>
+		));
+	return (
+		<section
+			aria-labelledby="close-title"
+			className="flex flex-col gap-12 px-4 pb-16 sm:px-8"
+		>
+			<div
+				data-reveal
+				data-spot=""
+				className="panel relative flex flex-col gap-8 overflow-hidden rounded-[40px] pt-10 sm:pt-16"
+			>
+				<div
+					aria-hidden="true"
+					className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(55%_90%_at_85%_0%,color-mix(in_oklab,var(--color-signal)_26%,transparent),transparent_70%),radial-gradient(60%_90%_at_10%_100%,color-mix(in_oklab,var(--color-data)_30%,transparent),transparent_70%)]"
+				/>
+				<div className="flex flex-col gap-6 px-6 sm:px-14">
+					<h2
+						id="close-title"
+						data-rise
+						className="text-[clamp(2.5rem,5.6vw,5.5rem)] leading-[0.98] font-bold tracking-[-0.045em]"
+					>
+						{m.landing_close_title()}
+					</h2>
+					<p data-rise className="max-w-xl text-xl leading-relaxed">
+						{m.landing_close_text()}
+					</p>
+					<div data-rise className="flex flex-wrap items-center gap-x-6 gap-y-3">
+						<Link
+							to="/arena"
+							className="action flex h-13 items-center gap-2.5 rounded-full pr-6 pl-7 text-[17px] font-semibold"
+						>
+							{m.landing_enter()}
+							<ArrowRightIcon />
+						</Link>
+						<Link
+							to="/rules"
+							className="flex h-12 items-center underline underline-offset-4"
+						>
+							{m.landing_rules()}
+						</Link>
+					</div>
+				</div>
+				{/* The robots pass by without end: the row is there twice, and the second copy is for the eye only. */}
+				<div
+					data-rise
+					className="[mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]"
+				>
+					<ul
+						aria-label={m.landing_bots_label()}
+						className={cn(
+							"flex w-max [animation:marquee_38s_linear_infinite] gap-3 hover:[animation-play-state:paused] motion-reduce:w-auto motion-reduce:[animation:none] motion-reduce:flex-wrap motion-reduce:px-6 sm:motion-reduce:px-14",
+							still && "[animation-play-state:paused]"
+						)}
+					>
+						{robots(false)}
+						<li aria-hidden="true" className="contents motion-reduce:hidden">
+							<ul className="contents">{robots(true)}</ul>
+						</li>
+					</ul>
+				</div>
+				{/* What moves without end can be stopped. */}
+				<div className="flex justify-end px-4 pb-4 motion-reduce:pb-6">
+					<button
+						type="button"
+						onClick={() => setStill(s => !s)}
+						aria-label={still ? m.landing_resume_robots() : m.landing_pause_robots()}
+						className="glass relative grid size-11 place-items-center rounded-full transition-[scale] active:scale-95 motion-reduce:hidden"
+					>
+						{still ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
+					</button>
+				</div>
+			</div>
+			<div
+				data-reveal
+				className="flex flex-col gap-x-10 gap-y-5 lg:flex-row lg:items-center lg:justify-between"
+			>
+				<p data-rise className="text-text-soft text-lg">
+					{m.landing_built_with()}
+				</p>
+				<ul
+					data-rise
+					className="flex flex-wrap gap-x-10 gap-y-3 text-2xl font-medium lg:flex-1 lg:justify-evenly"
+				>
+					{BUILT_WITH.map(name => (
+						<li key={name}>{name}</li>
+					))}
+				</ul>
+				<a
+					data-rise
+					href={REPOSITORY}
+					className="bg-raised flex h-12 items-center gap-2.5 self-start rounded-full px-5 font-medium transition-shadow hover:shadow-(--glow-data) lg:self-auto"
+				>
+					<GithubIcon />
+					{m.landing_source()}
+				</a>
+			</div>
 		</section>
 	);
 }

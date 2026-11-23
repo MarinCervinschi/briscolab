@@ -29,16 +29,36 @@ browser, in WebAssembly, una mossa richiede meno di un millisecondo.
 Nessuno le ha mostrato come si gioca bene. Ha giocato partite intere e ha imparato solo dal risultato: +1 se
 vince, −1 se perde, 0 se pareggia.
 
-- **Gli avversari.** Metà delle partite contro se stessa, un terzo contro le sue versioni precedenti (le ultime 10,
-  salvate ogni 20 aggiornamenti), le altre contro [Greedy](/lab/greedy) e [Hard](/lab/hard). Le versioni
-  precedenti e i bot a regole servono a non farla specializzare contro un solo modo di giocare.
-- **L'aggiornamento.** 512 partite alla volta; ogni 32 768 carte giocate la rete si aggiorna con PPO, 4 passate in
-  blocchi da 4096. Il passo di apprendimento parte da 0,0003 e scende fino a 0 alla fine dell'allenamento.
-- **Quanto.** 340 minuti su un Mac con M4, 7,4 milioni di partite.
+<TrainingSteps>
+	<Step title="Gioca 512 partite alla volta">
+		Metà contro se stessa, un terzo contro le sue versioni precedenti (le ultime 10,
+		salvate ogni 20 aggiornamenti), le altre contro [Greedy](/lab/greedy) e
+		[Hard](/lab/hard). Le versioni precedenti e i bot a regole servono a non farla
+		specializzare contro un solo modo di giocare.
+	</Step>
+	<Step title="Ogni carta giocata è un esempio">
+		La rete legge i 204 numeri, dà una probabilità a ogni carta e ne gioca una secondo
+		quelle probabilità. Solo a fine partita sa com'è andata: +1, 0 o −1.
+	</Step>
+	<Step title="Ogni 32 768 carte si aggiorna">
+		PPO ripassa quelle carte 4 volte, in blocchi da 4096, e sposta i pesi di poco: le
+		carte andate meglio di quanto la rete si aspettava diventano più probabili, le altre
+		meno. Il passo di apprendimento parte da 0,0003 e scende fino a 0 alla fine
+		dell'allenamento.
+	</Step>
+	<Step title="Si misura contro Hard e PIMC">
+		Ogni 10 aggiornamenti gioca 1000 smazzate duplicate contro Hard, e ogni 50 anche
+		contro PIMC, sempre le stesse. Viene tenuta la versione che ha fatto meglio contro
+		PIMC. Su 1000 smazzate l'intervallo è di circa ±2 punti percentuali, quindi la curva
+		oscilla.
+	</Step>
+	<Step title="Lo ripete per 340 minuti">
+		4850 aggiornamenti e 7,4 milioni di partite, su un Mac con M4. Nella figura la curva
+		si può trascinare da un capo all'altro.
+	</Step>
+</TrainingSteps>
 
-Durante l'allenamento la rete gioca ogni tanto 1000 smazzate duplicate contro Hard e contro PIMC, sempre le stesse.
-Viene tenuta la versione che ha fatto meglio contro PIMC. Su 1000 smazzate l'intervallo è di circa ±2 punti percentuali,
-quindi la curva oscilla:
+Gli stessi numeri in sei momenti dell'allenamento:
 
 | Minuti | Partite giocate | Contro Hard | Contro PIMC |
 | -----: | --------------: | ----------: | ----------: |

@@ -4,3 +4,5 @@ src/paraglide
 dist
 project.inlang/cache
 src/engine/pkg
+src/exhibits/data
+.taste-skill

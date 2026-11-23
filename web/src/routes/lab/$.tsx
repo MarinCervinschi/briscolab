@@ -26,6 +26,12 @@ export const Route = createFileRoute("/lab/$")({
 		await labDocs.getPage(data.path)?.preload();
 		return data;
 	},
+	head: ({ loaderData }) => {
+		const page = loaderData && labDocs.getPage(loaderData.path);
+		return {
+			meta: [{ title: page ? `${page.title} · Briscolab Lab` : "Briscolab Lab" }],
+		};
+	},
 	component: Article,
 });
 

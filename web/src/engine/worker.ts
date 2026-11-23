@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { CONSULTED, answer, position } from "./consult";
 import init, { Session } from "./pkg/briscolab_wasm";
 import wasmUrl from "./pkg/briscolab_wasm_bg.wasm?url";
 import { type Request, type Response, THINK_CAP_MS } from "./protocol";
@@ -45,9 +46,10 @@ function think() {
 }
 
 self.onmessage = async (event: MessageEvent<Request>) => {
-	await ready;
 	const request = event.data;
 	try {
+		// Inside the try: an engine that fails to load answers with an error too.
+		await ready;
 		switch (request.type) {
 			case "new":
 				session?.free();
@@ -63,6 +65,16 @@ self.onmessage = async (event: MessageEvent<Request>) => {
 				break;
 			case "think":
 				think();
+				break;
+			case "consult":
+				send({ type: "position", position: position(Session, request.seed) });
+				for (const bot of CONSULTED)
+					send({
+						type: "answer",
+						seed: request.seed,
+						answer: answer(Session, request.seed, bot, { capMs: THINK_CAP_MS }),
+					});
+				send({ type: "consulted", seed: request.seed });
 				break;
 		}
 	} catch (error) {

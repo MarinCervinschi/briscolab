@@ -26,7 +26,7 @@ export function AbandonDialog({
 				aria-labelledby="abandon-title"
 				aria-describedby="abandon-body"
 				onClick={e => e.stopPropagation()}
-				className="bg-surface flex w-full max-w-md flex-col gap-4 rounded-[28px] p-6 sm:p-7"
+				className="panel flex w-full max-w-md flex-col gap-4 rounded-[28px] p-6 sm:p-7"
 			>
 				<h2 id="abandon-title" className="text-2xl font-semibold">
 					{m.game_abandon_title()}

@@ -38,6 +38,8 @@ export default defineConfig({
 			pages: [
 				{ path: "/" },
 				{ path: "/en" },
+				{ path: "/arena" },
+				{ path: "/en/arena" },
 				{ path: "/play" },
 				{ path: "/en/play" },
 				{ path: "/watch" },
@@ -63,7 +65,8 @@ export default defineConfig({
 				short_name: "Briscolab",
 				description: "Gioca a briscola contro i bot e guarda come ragionano.",
 				lang: "it",
-				start_url: "/",
+				// An installed app opens where a player picks a game.
+				start_url: "/arena",
 				display: "standalone",
 				background_color: "#02070A",
 				theme_color: "#02070A",

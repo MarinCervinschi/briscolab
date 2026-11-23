@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 
+import { Atmosphere } from "@/components/atmosphere";
 import { BotAvatar } from "@/components/bot-avatar";
+import { Chip } from "@/components/chip";
 import { PlacesContext, newPlaces, reducedMotion } from "@/components/game/moving-card";
 import { PointsBar, Scoreboard } from "@/components/game/points-bar";
 import { ReasoningView } from "@/components/game/reasoning-view";
@@ -18,16 +20,27 @@ import {
 	type Stage,
 	TableCards,
 } from "@/components/game/table";
+import {
+	ChevronLeftIcon,
+	CloseIcon,
+	PauseIcon,
+	PlayIcon,
+	SlidersIcon,
+	TreeIcon,
+} from "@/components/icons";
 import { SoundToggle } from "@/components/sound-toggle";
 import { Switch } from "@/components/switch";
+import { type BotId, botName } from "@/lib/bots";
 import { cn } from "@/lib/cn";
-import { forecast } from "@/lib/game/reasoning";
+import { forecast, progress } from "@/lib/game/reasoning";
 import { TRICK_MS } from "@/lib/game/runner";
 import { useWatch } from "@/lib/game/use-watch";
 import { SPEEDS, type WatchRunner, type WatchState } from "@/lib/game/watch";
-import { type WatchBot, botLabel, parseBots } from "@/lib/levels";
+import { parseBots } from "@/lib/levels";
+import { onRadioKeys } from "@/lib/radio";
 import { updateSettings, useSettings } from "@/lib/settings";
 import { playSound } from "@/lib/sound";
+import { pageTitle } from "@/lib/title";
 import { m } from "@/paraglide/messages";
 
 export const Route = createFileRoute("/watch")({
@@ -38,6 +51,18 @@ export const Route = createFileRoute("/watch")({
 				? search.seed
 				: undefined,
 	}),
+	head: ({ match }) => {
+		const [first, second] = parseBots(match.search.bots);
+		return {
+			meta: [
+				{
+					title: pageTitle(
+						m.watch_title({ first: botName(first), second: botName(second) })
+					),
+				},
+			],
+		};
+	},
 	// The game runs in the browser only: the shell is prerendered, the table is not.
 	ssr: false,
 	component: Watch,
@@ -73,7 +98,7 @@ function Game({
 	onAgain,
 	onNew,
 }: {
-	bots: [WatchBot, WatchBot];
+	bots: [BotId, BotId];
 	seed: number;
 	onAgain: () => void;
 	onNew: () => void;
@@ -88,7 +113,7 @@ function Game({
 	const [sheet, setSheet] = useState<"reasoning" | "settings" | null>(null);
 	const settings = useSettings();
 	const [pinned, setPinned] = useState<number | null>(null);
-	const names: [string, string] = [botLabel(bots[0]), botLabel(bots[1])];
+	const names: [string, string] = [botName(bots[0]), botName(bots[1])];
 	const views = state?.views;
 
 	// The opening runs once the engine has dealt: the shuffle, then the deal, then the bots play.
@@ -119,13 +144,14 @@ function Game({
 	if (!state || !views || !runner) {
 		return (
 			<main className="text-text-soft flex min-h-dvh flex-col items-center justify-center gap-5 px-4 text-center">
+				<Atmosphere />
 				<p role={state?.error ? "alert" : "status"}>
 					{state?.error ? m.game_error({ message: state.error }) : m.game_loading()}
 				</p>
 				{state?.error && (
 					<Link
-						to="/"
-						className="bg-text text-ground flex h-11 items-center rounded-full px-6 font-semibold"
+						to="/arena"
+						className="action flex h-11 items-center rounded-full px-6 font-semibold"
 					>
 						{m.game_back()}
 					</Link>
@@ -147,7 +173,7 @@ function Game({
 
 	const reasoningPanel = (
 		<div className="flex flex-col gap-5">
-			<div role="tablist" className="bg-raised flex rounded-full p-1">
+			<div role="tablist" className="bg-ground/60 flex rounded-full p-1">
 				{names.map((name, seat) => (
 					<button
 						key={seat}
@@ -156,8 +182,10 @@ function Game({
 						aria-selected={shownSeat === seat}
 						onClick={() => setPinned(seat)}
 						className={cn(
-							"flex h-10 flex-1 items-center justify-center gap-2 rounded-full text-sm font-medium transition-colors",
-							shownSeat === seat ? "bg-surface text-text" : "text-text-soft"
+							"flex h-11 flex-1 items-center justify-center gap-2 rounded-full text-sm font-medium transition-colors",
+							shownSeat === seat
+								? "bg-text text-ground"
+								: "text-text-soft hover:text-text"
 						)}
 					>
 						<BotAvatar bot={bots[seat]} className="size-7" />
@@ -177,23 +205,14 @@ function Game({
 	return (
 		<PlacesContext value={places}>
 			<div className="game-sizes flex min-h-dvh flex-col">
+				<Atmosphere />
 				<header className="lg:glass sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 px-4 lg:px-7">
 					<Link
-						to="/"
+						to="/arena"
 						aria-label={m.game_back()}
 						className="glass relative grid size-11 place-items-center rounded-full lg:hidden"
 					>
-						<svg
-							width="18"
-							height="18"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="2"
-							aria-hidden="true"
-						>
-							<path d="M15 18l-6-6 6-6" />
-						</svg>
+						<ChevronLeftIcon size={18} />
 					</Link>
 					<Link to="/" className="hidden text-xl font-bold tracking-tight lg:block">
 						Briscolab
@@ -219,20 +238,7 @@ function Game({
 						aria-label={m.home_settings()}
 						className="glass relative ml-auto grid size-11 shrink-0 place-items-center rounded-full sm:hidden"
 					>
-						<svg
-							width="18"
-							height="18"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="2"
-							strokeLinecap="round"
-							aria-hidden="true"
-						>
-							<path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
-							<circle cx="16" cy="7" r="2" />
-							<circle cx="10" cy="17" r="2" />
-						</svg>
+						<SlidersIcon size={18} />
 					</button>
 					<button
 						type="button"
@@ -240,26 +246,11 @@ function Game({
 						aria-label={m.game_reasoning()}
 						className="glass relative grid h-11 shrink-0 place-items-center rounded-full px-3 text-sm font-medium sm:px-4 lg:ml-2 xl:hidden"
 					>
-						<svg
-							width="18"
-							height="18"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="2"
-							strokeLinecap="round"
-							aria-hidden="true"
-							className="sm:hidden"
-						>
-							<circle cx="6" cy="6" r="2" />
-							<circle cx="18" cy="12" r="2" />
-							<circle cx="6" cy="18" r="2" />
-							<path d="M8 6.8 16 11M8 17.2 16 13" />
-						</svg>
+						<TreeIcon size={18} className="sm:hidden" />
 						<span className="hidden sm:inline">{m.game_reasoning()}</span>
 					</button>
 					<Link
-						to="/"
+						to="/arena"
 						className="glass relative hidden h-11 shrink-0 items-center rounded-full px-5 text-sm font-medium lg:ml-2 lg:flex"
 					>
 						{m.game_back()}
@@ -302,7 +293,7 @@ function Game({
 										/>
 									</div>
 								</div>
-								<Status state={state} stage={stage} names={names} />
+								<Status state={state} stage={stage} names={names} bots={bots} />
 								<div className="flex flex-1 items-center gap-3 lg:gap-6">
 									<Deck view={bottom} stage={stage} />
 									<TableCards
@@ -330,7 +321,7 @@ function Game({
 
 					<aside
 						aria-label={m.reasoning_title()}
-						className="bg-surface sticky top-22 hidden max-h-[calc(100dvh-7rem)] flex-col gap-6 self-start overflow-y-auto overscroll-contain rounded-[28px] p-7 xl:flex"
+						className="panel hidden max-h-[calc(100dvh-7rem)] flex-col gap-6 self-start overflow-y-auto overscroll-contain rounded-[28px] p-7 xl:sticky xl:top-22 xl:flex"
 					>
 						<h2 className="text-xl font-semibold">{m.reasoning_title()}</h2>
 						{reasoningPanel}
@@ -362,17 +353,7 @@ function Game({
 									onClick={() => setSheet(null)}
 									className="bg-raised grid size-11 place-items-center rounded-full"
 								>
-									<svg
-										width="16"
-										height="16"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										strokeWidth="2"
-										aria-hidden="true"
-									>
-										<path d="M6 6l12 12M18 6L6 18" />
-									</svg>
+									<CloseIcon size={16} />
 								</button>
 							</div>
 							{sheet === "settings" ? (
@@ -417,7 +398,7 @@ function Game({
 						names={names}
 						onAgain={onAgain}
 						onNew={onNew}
-						onHome={() => void navigate({ to: "/" })}
+						onHome={() => void navigate({ to: "/arena" })}
 					/>
 				)}
 			</div>
@@ -439,26 +420,32 @@ function Controls({
 	onReveal: () => void;
 }) {
 	const button =
-		"bg-raised h-10 shrink-0 rounded-full px-4 text-sm font-medium transition-colors";
+		"flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium transition-[scale,opacity] active:scale-95";
 	return (
 		<div className="flex flex-wrap items-center gap-2">
 			<button
 				type="button"
 				onClick={() => (state.paused ? runner.resume() : runner.pause())}
-				className={cn(button, state.paused && "bg-text text-ground")}
+				className={cn(button, state.paused ? "action" : "glass relative")}
 			>
+				{state.paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
 				{state.paused ? m.watch_resume() : m.watch_pause()}
 			</button>
 			<button
 				type="button"
 				onClick={() => runner.step()}
 				disabled={!state.paused}
-				className={cn(button, "disabled:opacity-40")}
+				className={cn(button, "glass relative disabled:opacity-40")}
 			>
 				{m.watch_step()}
 			</button>
 			<Speeds state={state} runner={runner} className="max-sm:hidden" />
-			<button type="button" onClick={onReveal} className={cn(button, "max-sm:hidden")}>
+			<button
+				type="button"
+				aria-pressed={revealed}
+				onClick={onReveal}
+				className={cn(button, "glass relative max-sm:hidden")}
+			>
 				{revealed ? m.watch_hide() : m.watch_reveal()}
 			</button>
 		</div>
@@ -478,7 +465,8 @@ function Speeds({
 		<div
 			role="radiogroup"
 			aria-label={m.watch_speed()}
-			className={cn("bg-raised flex h-11 rounded-full p-1", className)}
+			onKeyDown={onRadioKeys}
+			className={cn("glass relative flex h-11 rounded-full p-1", className)}
 		>
 			{SPEEDS.map(speed => (
 				<button
@@ -486,10 +474,13 @@ function Speeds({
 					type="button"
 					role="radio"
 					aria-checked={state.speed === speed}
+					tabIndex={state.speed === speed ? 0 : -1}
 					onClick={() => runner.setSpeed(speed)}
 					className={cn(
 						"min-w-11 rounded-full px-3 font-mono text-sm transition-colors",
-						state.speed === speed ? "bg-surface text-text" : "text-text-soft"
+						state.speed === speed
+							? "bg-text text-ground"
+							: "text-text-soft hover:text-text"
 					)}
 				>
 					{speed}×
@@ -503,38 +494,49 @@ function Status({
 	state,
 	stage,
 	names,
+	bots,
 }: {
 	state: WatchState;
 	stage: Stage;
 	names: [string, string];
+	bots: [BotId, BotId];
 }) {
 	const { thinking, reasoning, lastTrick, paused } = state;
 	let text = "";
 	if (thinking !== null) {
-		const r = reasoning[thinking];
+		const searched = progress(reasoning[thinking]);
 		text =
-			r?.kind === "search" && r.iterations < r.budget
-				? m.watch_thinking_iterations({
-						bot: names[thinking],
-						done: r.iterations,
-						total: r.budget,
-					})
+			searched && searched.done < searched.total
+				? m.watch_thinking_iterations({ bot: names[thinking], ...searched })
 				: m.watch_thinking({ bot: names[thinking] });
 	} else if (paused) text = m.watch_paused();
 	if (lastTrick)
 		text = m.watch_takes({ bot: names[lastTrick.winner], points: lastTrick.points });
 	if (stage === "shuffle") text = m.watch_shuffling();
 	if (stage === "deal") text = m.watch_dealing();
+	// Whose robot stands by the words: the bot that takes the trick, or the one thinking.
+	const seat = stage !== "play" ? null : lastTrick ? lastTrick.winner : thinking;
 	return (
-		<div className="mt-3 flex h-9 items-center lg:justify-center">
+		<div className="mt-3 flex h-11 items-center lg:justify-center">
 			<span className="sr-only" aria-live="polite">
 				{thinking !== null && !lastTrick && stage === "play"
 					? m.watch_thinking({ bot: names[thinking] })
 					: text}
 			</span>
-			<span aria-hidden="true" className="text-text-soft text-[15px]">
-				{text}
-			</span>
+			{text && (
+				<span aria-hidden="true" className="flex min-w-0">
+					<Chip
+						avatar={
+							seat === null ? undefined : (
+								<BotAvatar bot={bots[seat]} className="size-6" />
+							)
+						}
+						className="min-w-0"
+					>
+						<span className="truncate">{text}</span>
+					</Chip>
+				</span>
+			)}
 		</div>
 	);
 }

@@ -2,9 +2,11 @@ import { type ReactNode, useEffect, useRef } from "react";
 
 import { motion } from "motion/react";
 
+import { Chip } from "@/components/chip";
 import type { Card, Trick, View } from "@/engine/types";
 import { cardName } from "@/lib/cards";
 import { cn } from "@/lib/cn";
+import { progress } from "@/lib/game/reasoning";
 import { BOT, type GameState, TRICK_MS } from "@/lib/game/runner";
 import { playSound } from "@/lib/sound";
 import { m } from "@/paraglide/messages";
@@ -30,7 +32,7 @@ function drawDelay(view: View, seat: number) {
 	return view.leader === seat ? 0 : 0.2;
 }
 
-/** The table the game is played on: a dark plate with a faint drawing grid, as on the card backs. */
+/** The table the game is played on (the `felt` of globals.css): a lit plate with a faint drawing grid, as on the card backs. */
 export function Felt({
 	children,
 	className,
@@ -39,21 +41,14 @@ export function Felt({
 	className?: string;
 }) {
 	return (
-		<div
-			className={cn(
-				"relative isolate rounded-[32px] border border-white/[0.07] lg:rounded-[40px]",
-				"bg-[radial-gradient(ellipse_at_50%_42%,color-mix(in_oklab,var(--color-data)_13%,var(--color-surface))_0%,var(--color-surface)_58%,color-mix(in_oklab,var(--color-ground)_60%,var(--color-surface))_100%)]",
-				"shadow-[inset_0_1px_0_rgb(255_255_255/0.06),inset_0_0_90px_rgb(0_0_0/0.45)]",
-				className
-			)}
-		>
+		<div className={cn("felt rounded-[32px] lg:rounded-[40px]", className)}>
 			<div
 				aria-hidden="true"
-				className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] bg-[linear-gradient(to_right,rgb(2_151_222/0.07)_1px,transparent_1px),linear-gradient(to_bottom,rgb(2_151_222/0.07)_1px,transparent_1px)] [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_75%)] bg-[size:32px_32px]"
+				className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] bg-[linear-gradient(to_right,color-mix(in_oklab,var(--color-data)_9%,transparent)_1px,transparent_1px),linear-gradient(to_bottom,color-mix(in_oklab,var(--color-data)_9%,transparent)_1px,transparent_1px)] [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_75%)] bg-[size:32px_32px]"
 			/>
 			<div
 				aria-hidden="true"
-				className="pointer-events-none absolute inset-3 -z-10 rounded-[24px] border border-[#0297de]/15 lg:inset-4 lg:rounded-[30px]"
+				className="border-data/15 pointer-events-none absolute inset-3 -z-10 rounded-[24px] border lg:inset-4 lg:rounded-[30px]"
 			/>
 			{children}
 		</div>
@@ -105,23 +100,24 @@ export function BotHand({
 export function Status({
 	state,
 	stage,
+	avatar,
 	onSkip,
 }: {
 	state: GameState;
 	stage: Stage;
+	/** The bot's robot, beside what the bot is doing. */
+	avatar: ReactNode;
 	onSkip: () => void;
 }) {
 	const { phase, reasoning, lastTrick } = state;
 	let text = "";
 	if (phase === "player") text = m.game_your_turn();
+	// A finished search is the one behind the last card, still on screen until the new one reports.
+	const searched = progress(reasoning);
 	if (phase === "bot")
 		text =
-			// A finished search is the one behind the last card, still on screen until the new one reports.
-			reasoning?.kind === "search" && reasoning.iterations < reasoning.budget
-				? m.game_bot_thinking_iterations({
-						done: reasoning.iterations,
-						total: reasoning.budget,
-					})
+			searched && searched.done < searched.total
+				? m.game_bot_thinking_iterations(searched)
 				: m.game_bot_thinking();
 	if (lastTrick)
 		text =
@@ -133,25 +129,31 @@ export function Status({
 	// Read out once per turn and trick, without the search's running count.
 	const spoken =
 		phase === "bot" && !lastTrick && stage === "play" ? m.game_bot_thinking() : text;
+	// The bot's robot stands by what the bot does; an orange dot by what is the player's.
+	const botActs =
+		stage === "play" && (lastTrick ? lastTrick.winner === BOT : phase === "bot");
+	const yours = stage === "play" && !botActs;
 	return (
-		<div className="mt-3 flex h-9 items-center gap-3 lg:justify-center">
+		<div className="mt-3 flex h-11 items-center gap-2 lg:justify-center">
 			<span className="sr-only" aria-live="polite">
 				{spoken}
 			</span>
-			<span
-				aria-hidden="true"
-				className={cn(
-					"text-[15px]",
-					phase === "player" && stage === "play" ? "text-text" : "text-text-soft"
-				)}
-			>
-				{text}
-			</span>
+			{text && (
+				<span aria-hidden="true" className="flex min-w-0">
+					<Chip
+						tone={yours ? "signal" : undefined}
+						avatar={botActs ? avatar : undefined}
+						className="min-w-0"
+					>
+						<span className="truncate">{text}</span>
+					</Chip>
+				</span>
+			)}
 			{phase === "bot" && (
 				<button
 					type="button"
 					onClick={onSkip}
-					className="bg-raised h-9 rounded-full px-4 text-sm font-medium"
+					className="glass relative h-11 shrink-0 rounded-full px-4 text-sm font-medium transition-[scale] active:scale-95"
 				>
 					{m.game_skip()}
 				</button>
@@ -192,7 +194,7 @@ export function Deck({ view, stage }: { view: View; stage: Stage }) {
 				)}
 				{/* Once drawn, the briscola stays on the table as a faded mark, so its suit is never lost. */}
 				{empty && (
-					<span className="absolute top-0 left-[calc(var(--deck-h)*0.46)] h-(--deck-h) w-[calc(var(--deck-h)*0.61)] rotate-90 rounded-[14px] outline-2 outline-offset-2 outline-white/20 outline-dashed">
+					<span className="outline-text-faint/60 absolute top-0 left-[calc(var(--deck-h)*0.46)] h-(--deck-h) w-[calc(var(--deck-h)*0.61)] rotate-90 rounded-[14px] outline-2 outline-offset-2 outline-dashed">
 						<CardFace card={view.briscola} className="h-full w-full opacity-45" />
 					</span>
 				)}
@@ -306,7 +308,7 @@ export function TableCards({
 							i > 0 && "-ml-[calc(var(--table-h)*0.2)]"
 						)}
 						faceClassName={cn(
-							"shadow-[0_14px_30px_-8px_rgb(0_0_0/0.75),0_0_0_1px_rgb(0_0_0/0.25)] transition-[outline-color] duration-200",
+							"card-lit transition-[outline-color] duration-200",
 							winner === seat
 								? "outline-signal outline-2 outline-offset-3"
 								: "outline-transparent outline-2 outline-offset-3"
@@ -328,7 +330,7 @@ export function Piles({
 }) {
 	const places = usePlaces();
 	return (
-		<div className="hidden shrink-0 flex-col justify-between self-stretch py-2 lg:flex">
+		<div className="hidden shrink-0 flex-col justify-between gap-4 self-stretch py-2 lg:flex">
 			{[BOT, 0].map(seat => {
 				const count = view.tricks.filter(t => t.winner === seat).length;
 				return (
@@ -340,7 +342,7 @@ export function Piles({
 							className="relative h-[calc(var(--deck-h)*0.6)] w-[calc(var(--deck-h)*0.6*0.61)]"
 						>
 							{count === 0 ? (
-								<span className="absolute inset-0 rounded-[8px] border border-dashed border-white/15" />
+								<span className="border-text-faint/50 absolute inset-0 rounded-[8px] border border-dashed" />
 							) : (
 								Array.from({ length: Math.min(count, 3) }, (_, i) => (
 									<CardBack
@@ -426,7 +428,7 @@ export function Hand({
 								from={() => places.deck}
 								delay={stage === "deal" ? dealDelay(0, i) : drawDelay(view, 0)}
 								className="h-(--hand-h) w-[calc(var(--hand-h)*0.61)]"
-								faceClassName="shadow-[0_18px_40px_-14px_rgb(0_0_0/0.8)]"
+								faceClassName="card-lit"
 							/>
 							<span
 								aria-hidden="true"

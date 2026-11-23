@@ -37,7 +37,7 @@ export function PointsBar({
 			>
 				<span className="text-text-soft text-sm">{names[1]}</span>
 				<div className="relative mx-3.5 my-4 flex-1">
-					<div className="absolute inset-y-0 left-0 w-1 rounded-full bg-[#3a4852]">
+					<div className="bg-raised absolute inset-y-0 left-0 w-1 rounded-full">
 						<div
 							className="bg-data absolute inset-x-0 top-0 rounded-full transition-[height] duration-300 ease-out"
 							style={{ height: at(bot) }}
@@ -53,7 +53,7 @@ export function PointsBar({
 					/>
 					<span
 						className={cn(
-							"text-signal absolute left-5 font-mono text-xs",
+							"text-signal-ink absolute left-5 font-mono text-xs",
 							winBelow ? "translate-y-[30%]" : "-translate-y-[130%]"
 						)}
 						style={{ top: at(WIN) }}
@@ -116,7 +116,7 @@ export function Scoreboard({
 				<span
 					className={cn(
 						"font-mono text-lg leading-tight tabular-nums",
-						points >= WIN ? "text-signal" : colour
+						points >= WIN ? "text-signal-ink" : colour
 					)}
 				>
 					{points}
@@ -138,7 +138,7 @@ export function Scoreboard({
 				"text-data",
 				forecast === null ? undefined : `≈${Math.round(forecast)}`
 			)}
-			<span className="h-px bg-white/10" />
+			<span className="bg-text/10 h-px" />
 			{row(names[0], you, "text-text")}
 		</div>
 	);

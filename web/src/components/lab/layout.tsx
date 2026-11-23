@@ -5,6 +5,7 @@ import { i18nProvider, uiTranslations } from "fumadocs-ui/i18n";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import { RootProvider } from "fumadocs-ui/provider/tanstack";
 
+import { Atmosphere } from "@/components/atmosphere";
 import { labI18n } from "@/lib/lab/i18n";
 import { m } from "@/paraglide/messages";
 import { localizeHref } from "@/paraglide/runtime";
@@ -63,6 +64,7 @@ export function LabLayout({
 			search={{ SearchDialog: LabSearch }}
 			theme={{ enabled: false }}
 		>
+			<Atmosphere tone="data" />
 			<DocsLayout
 				tree={tree}
 				nav={{
@@ -75,11 +77,7 @@ export function LabLayout({
 					url: lang === "it" ? "/" : "/en",
 				}}
 				links={[
-					{
-						text: m.lab_back(),
-						url: lang === "it" ? "/" : "/en",
-						icon: <BackArrow />,
-					},
+					{ text: m.nav_arena(), url: localizeHref("/arena") },
 					{ text: m.nav_rules(), url: localizeHref("/rules") },
 				]}
 				themeSwitch={{ enabled: false }}

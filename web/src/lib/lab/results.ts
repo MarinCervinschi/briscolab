@@ -45,6 +45,9 @@ export function getRun(name: string): Run | undefined {
 	return runs.find(run => run.name === name);
 }
 
+/** The published round robin with every bot and the current champion: the site's leaderboard. */
+export const LEADERBOARD_RUN = "ppo";
+
 /** The bots from the strongest, by Bradley-Terry rating. */
 export function ranking(run: Run): string[] {
 	return Object.keys(run.ratings).sort((a, b) => run.ratings[b] - run.ratings[a]);

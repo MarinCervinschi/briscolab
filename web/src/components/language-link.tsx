@@ -12,6 +12,8 @@ export function LanguageLink() {
 		<a
 			href={localizeHref(pathname, { locale: other })}
 			hrefLang={other}
+			// The link is written in the other language.
+			lang={other}
 			className="glass relative flex h-11 shrink-0 items-center gap-2.5 rounded-full px-4 text-sm font-medium"
 		>
 			<Flag locale={other} />

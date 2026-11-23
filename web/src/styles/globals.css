@@ -20,6 +20,8 @@
 	--color-text-faint: #949ea4;
 	--color-data: #0297de;
 	--color-signal: #fc734d;
+	/* Orange as text. On the light theme it is darker than the fill, to hold on a panel. */
+	--color-signal-ink: #fc734d;
 	--color-paper: #fbf8f1;
 	--color-ink-card: #2e241a;
 
@@ -30,6 +32,38 @@
 	--radius-panel: 28px;
 }
 
+/* Light (DESIGN.md, "Light and depth"): the sweep from blue through pale to orange, the rims and the shadows.
+   They are built from the colour tokens, so the light theme gets its own without a second list. */
+:root {
+	--sweep: linear-gradient(
+		100deg,
+		var(--color-data) 0%,
+		color-mix(in oklab, var(--color-data) 45%, var(--color-text)) 38%,
+		color-mix(in oklab, var(--color-signal) 40%, var(--color-text)) 62%,
+		var(--color-signal) 100%
+	);
+	--rim: linear-gradient(
+		140deg,
+		color-mix(in oklab, var(--color-text) 26%, transparent),
+		color-mix(in oklab, var(--color-text) 5%, transparent) 38%,
+		color-mix(in oklab, var(--color-data) 42%, transparent)
+	);
+	--rim-hot: linear-gradient(
+		140deg,
+		color-mix(in oklab, var(--color-signal) 85%, transparent),
+		color-mix(in oklab, var(--color-text) 8%, transparent) 45%,
+		color-mix(in oklab, var(--color-data) 55%, transparent)
+	);
+	--shadow-float:
+		0 30px 60px -32px rgb(0 0 0 / 0.75), 0 12px 24px -18px rgb(0 0 0 / 0.5);
+	--glow-data:
+		0 0 0 1px color-mix(in oklab, var(--color-data) 30%, transparent),
+		0 18px 50px -18px color-mix(in oklab, var(--color-data) 65%, transparent);
+	--glow-signal:
+		0 0 0 1px color-mix(in oklab, var(--color-signal) 35%, transparent),
+		0 18px 50px -18px color-mix(in oklab, var(--color-signal) 70%, transparent);
+}
+
 @layer base {
 	:root[data-theme="light"] {
 		--color-ground: #f5f8fa;
@@ -37,9 +71,10 @@
 		--color-raised: #c5d3db;
 		--color-text: #02070a;
 		--color-text-soft: #3d4a52;
-		--color-text-faint: #55626a;
+		--color-text-faint: #4a565e;
 		--color-data: #0277b0;
 		--color-signal: #c24a26;
+		--color-signal-ink: #96341a;
 	}
 	@media (prefers-color-scheme: light) {
 		:root:not([data-theme="dark"]) {
@@ -48,12 +83,27 @@
 			--color-raised: #c5d3db;
 			--color-text: #02070a;
 			--color-text-soft: #3d4a52;
-			--color-text-faint: #55626a;
+			--color-text-faint: #4a565e;
 			--color-data: #0277b0;
 			--color-signal: #c24a26;
+			--color-signal-ink: #96341a;
 		}
 	}
 
+	/* Under reduced motion a transition may fade or change a colour, never move, turn or resize a thing. */
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		::before,
+		::after {
+			transition-property:
+				opacity, color, background-color, border-color, outline-color, box-shadow,
+				filter !important;
+		}
+	}
+	/* A bar fixed at the foot of the page (the arena's dock) must not cover what takes the focus. */
+	html:has([data-dock]) {
+		scroll-padding-bottom: 9rem;
+	}
 	html {
 		background: var(--color-ground);
 		color: var(--color-text);
@@ -128,6 +178,239 @@
 	}
 }
 
+/*
+ * Entrances that need no script, so a prerendered page never flashes: a part rises as the page appears, and
+ * --rise counts the parts so each follows the one before. Under reduced motion nothing moves.
+ */
+@utility rise-in {
+	animation: rise-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation-delay: calc(var(--rise, 0) * 60ms);
+	@media (prefers-reduced-motion: reduce) {
+		animation: none;
+	}
+}
+@keyframes rise-in {
+	from {
+		opacity: 0;
+		translate: 0 16px;
+	}
+}
+@utility grow-x {
+	transform-origin: left;
+	animation: grow-x 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation-delay: calc(var(--rise, 0) * 60ms + 150ms);
+	@media (prefers-reduced-motion: reduce) {
+		animation: none;
+	}
+}
+@keyframes grow-x {
+	from {
+		scale: 0 1;
+	}
+}
+@utility pop-in {
+	animation: pop-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+	@media (prefers-reduced-motion: reduce) {
+		animation: none;
+	}
+}
+@keyframes pop-in {
+	from {
+		opacity: 0;
+		scale: 0.8;
+	}
+}
+
+/*
+ * A panel: a surface lit from the top left. Its edge is a rim of light that ends in blue, and it floats on a
+ * shadow. With `data-spot`, a pool of light follows the pointer over it (src/lib/motion.ts sets --mx and --my).
+ */
+@utility panel {
+	position: relative;
+	isolation: isolate;
+	border: 1px solid transparent;
+	background:
+		linear-gradient(
+				180deg,
+				color-mix(in oklab, var(--color-surface) 90%, var(--color-text)) 0%,
+				var(--color-surface) 42%
+			)
+			padding-box,
+		var(--rim) border-box;
+	box-shadow: var(--shadow-float);
+	&[data-spot]::before {
+		content: "";
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: inherit;
+		background: radial-gradient(
+			26rem circle at var(--mx, 50%) var(--my, 0%),
+			color-mix(in oklab, var(--color-data) 14%, transparent),
+			transparent 62%
+		);
+		opacity: 0;
+		transition: opacity 0.35s;
+		pointer-events: none;
+	}
+	&[data-spot]:hover::before {
+		opacity: 1;
+	}
+}
+/* The panel of what decides: its rim starts in orange. */
+@utility panel-hot {
+	background:
+		linear-gradient(
+				180deg,
+				color-mix(in oklab, var(--color-surface) 86%, var(--color-signal)) 0%,
+				var(--color-surface) 46%
+			)
+			padding-box,
+		var(--rim-hot) border-box;
+	box-shadow: var(--shadow-float), var(--glow-signal);
+}
+
+/*
+ * The table a game is played on: a plate lit from its middle, with the panel's rim and shadow. The drawing grid and
+ * the inner line are its two children in components/game/table.tsx.
+ */
+@utility felt {
+	position: relative;
+	isolation: isolate;
+	border: 1px solid transparent;
+	background:
+		radial-gradient(
+				ellipse at 50% 42%,
+				color-mix(in oklab, var(--color-data) 14%, var(--color-surface)) 0%,
+				var(--color-surface) 58%,
+				color-mix(in oklab, var(--color-ground) 60%, var(--color-surface)) 100%
+			)
+			padding-box,
+		var(--rim) border-box;
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--color-text) 7%, transparent),
+		inset 0 0 90px color-mix(in oklab, var(--color-ground) 70%, transparent),
+		var(--shadow-float);
+}
+
+/* Text filled with the sweep, for a page's one loud word or figure. */
+@utility text-sweep {
+	background: var(--sweep);
+	background-clip: text;
+	-webkit-background-clip: text;
+	color: transparent;
+}
+
+/* A hairline that a light runs along, between two parts of a page. */
+@utility beam {
+	height: 1px;
+	background:
+		linear-gradient(
+				90deg,
+				transparent,
+				var(--color-data),
+				var(--color-signal),
+				transparent
+			)
+			0 0 / 34% 100% no-repeat,
+		color-mix(in oklab, var(--color-text) 12%, transparent);
+	animation: beam 7s linear infinite;
+	@media (prefers-reduced-motion: reduce) {
+		animation: none;
+		background-position: 50% 0;
+	}
+}
+@keyframes beam {
+	from {
+		background-position:
+			-60% 0,
+			0 0;
+	}
+	to {
+		background-position:
+			160% 0,
+			0 0;
+	}
+}
+
+/* The primary action: the inverted pill, with a sheen that crosses it under the pointer and a soft light below. */
+@utility action {
+	position: relative;
+	overflow: hidden;
+	background: var(--color-text);
+	color: var(--color-ground);
+	box-shadow: 0 10px 30px -12px color-mix(in oklab, var(--color-data) 70%, transparent);
+	transition:
+		scale 0.2s,
+		box-shadow 0.3s;
+	&::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(
+			105deg,
+			transparent 35%,
+			color-mix(in oklab, var(--color-data) 45%, transparent) 50%,
+			transparent 65%
+		);
+		translate: -120% 0;
+		transition: translate 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+		pointer-events: none;
+	}
+	&:hover {
+		box-shadow: 0 14px 40px -12px
+			color-mix(in oklab, var(--color-data) 95%, transparent);
+	}
+	&:hover::after {
+		translate: 120% 0;
+	}
+	&:active {
+		scale: 0.96;
+	}
+}
+
+/* A real card lifted off the bench: its shadow, and a rim of light on its top edge. */
+@utility card-lit {
+	box-shadow:
+		0 1px 0 rgb(255 255 255 / 0.5) inset,
+		0 22px 44px -18px rgb(0 0 0 / 0.85),
+		0 0 0 1px rgb(0 0 0 / 0.2);
+}
+
+/* The slow lights behind a page (components/atmosphere.tsx). */
+@keyframes drift-a {
+	from {
+		translate: -4% -2%;
+		scale: 1;
+	}
+	to {
+		translate: 6% 5%;
+		scale: 1.15;
+	}
+}
+@keyframes drift-b {
+	from {
+		translate: 5% 3%;
+		scale: 1.1;
+	}
+	to {
+		translate: -6% -4%;
+		scale: 0.95;
+	}
+}
+/* A robot that rises and settles again. */
+@keyframes hover-float {
+	50% {
+		translate: 0 -0.5rem;
+	}
+}
+/* A row that runs sideways without end: its content is there twice. */
+@keyframes marquee {
+	to {
+		translate: -50% 0;
+	}
+}
+
 /* The Lab: Fumadocs UI in the site's colours (DESIGN.md), whichever theme class it sets. */
 :root,
 :root.dark,
@@ -162,4 +445,18 @@
 :root[data-theme="dark"] code.shiki span {
 	color: var(--shiki-dark);
 	font-style: var(--shiki-dark-font-style);
+}
+
+/* The block caret of the landing page's deal number. */
+@keyframes caret {
+	50% {
+		opacity: 0;
+	}
+}
+
+/* Dashes that run along a line, towards its end. */
+@keyframes flow {
+	to {
+		stroke-dashoffset: -6.5;
+	}
 }

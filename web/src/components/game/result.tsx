@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { animate } from "motion";
 import { motion } from "motion/react";
 
+import { ChevronDownIcon } from "@/components/icons";
 import type { Reasoning, View } from "@/engine/types";
 import { cardName } from "@/lib/cards";
 import { cn } from "@/lib/cn";
@@ -67,15 +68,19 @@ export function Result({
 				initial={{ opacity: 0, y: 28, scale: 0.98 }}
 				animate={{ opacity: 1, y: 0, scale: 1 }}
 				transition={{ type: "spring", duration: 0.6, bounce: 0.2 }}
-				className="bg-surface mx-auto my-4 flex max-w-3xl flex-col overflow-hidden rounded-[32px] sm:my-10"
+				className={cn(
+					"panel mx-auto my-4 flex max-w-3xl flex-col overflow-hidden rounded-[32px] sm:my-10",
+					// The rim turns orange only when a person wins.
+					winner === 0 && !names && "panel-hot"
+				)}
 			>
 				<div
 					className={cn(
 						"relative flex flex-col gap-7 p-6 sm:p-10",
 						winner === 0 &&
-							"bg-[radial-gradient(ellipse_at_85%_0%,rgb(252_115_77/0.28),transparent_60%)]",
+							"bg-[radial-gradient(ellipse_at_85%_0%,color-mix(in_oklab,var(--color-signal)_28%,transparent),transparent_60%)]",
 						winner === BOT &&
-							"bg-[radial-gradient(ellipse_at_85%_0%,rgb(2_151_222/0.26),transparent_60%)]"
+							"bg-[radial-gradient(ellipse_at_85%_0%,color-mix(in_oklab,var(--color-data)_26%,transparent),transparent_60%)]"
 					)}
 				>
 					<div className="flex items-end justify-between gap-6">
@@ -84,7 +89,7 @@ export function Result({
 								id="result-title"
 								className={cn(
 									"text-5xl font-bold tracking-[-0.045em] sm:text-6xl",
-									winner === 0 && "text-signal",
+									winner === 0 && "text-signal-ink",
 									winner === BOT && "text-data"
 								)}
 							>
@@ -119,7 +124,7 @@ export function Result({
 							type="button"
 							autoFocus
 							onClick={onNew}
-							className="bg-text text-ground h-12 rounded-full px-6 font-semibold transition-transform active:scale-95"
+							className="action h-12 rounded-full px-6 font-semibold"
 						>
 							{m.result_new()}
 						</button>
@@ -151,21 +156,13 @@ export function Result({
 								className="bg-raised flex h-12 w-full items-center justify-between rounded-2xl px-5 text-left font-semibold"
 							>
 								{m.result_replay()}
-								<svg
-									width="18"
-									height="18"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth="2"
-									aria-hidden="true"
+								<ChevronDownIcon
+									size={18}
 									className={cn(
 										"transition-transform duration-200",
 										replayOpen && "rotate-180"
 									)}
-								>
-									<path d="M6 9l6 6 6-6" />
-								</svg>
+								/>
 							</button>
 						</h3>
 						<ol id="replay" hidden={!replayOpen} className="flex flex-col gap-2">
@@ -308,10 +305,7 @@ function Trophy({ view, winner }: { view: View; winner: number }) {
 						delay: 0.3 + i * 0.07,
 					}}
 				>
-					<CardFace
-						card={card}
-						className="h-[138px] w-[84px] shadow-[0_14px_30px_-8px_rgb(0_0_0/0.7)]"
-					/>
+					<CardFace card={card} className="card-lit h-[138px] w-[84px]" />
 				</motion.span>
 			))}
 		</div>

@@ -6,3 +6,5 @@ lab/.venv
 web/dist
 web/src/paraglide
 web/src/engine/pkg
+web/src/exhibits/data
+web/.taste-skill

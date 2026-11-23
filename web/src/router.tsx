@@ -10,6 +10,12 @@ export function getRouter() {
 		routeTree,
 		scrollRestoration: true,
 		defaultPreload: "intent",
+		// Pages cross-fade into each other where the browser can. A page's first render, and a page in a tab that is
+		// not on screen, have nothing to fade from: they are drawn at once, without waiting for a frame.
+		defaultViewTransition: {
+			types: ({ fromLocation }) =>
+				fromLocation && document.visibilityState === "visible" ? [] : false,
+		},
 		defaultNotFoundComponent: NotFoundPage,
 		// Routes are written once; the locale lives only in the URL.
 		rewrite: {

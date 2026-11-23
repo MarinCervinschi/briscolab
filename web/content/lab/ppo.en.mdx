@@ -29,16 +29,36 @@ multiplications. In the browser, in WebAssembly, a move takes less than a millis
 Nobody showed it how to play well. It played whole games and learned only from the result: +1 for a win, −1 for a
 loss, 0 for a draw.
 
-- **The opponents.** Half the games against itself, a third against its own earlier versions (the last 10, saved
-  every 20 updates), the rest against [Greedy](/en/lab/greedy) and [Hard](/en/lab/hard). The earlier versions and
-  the rule bots are there so it does not specialise against a single way of playing.
-- **The update.** 512 games at a time; every 32 768 cards played the network is updated with PPO, 4 passes in
-  batches of 4096. The learning rate starts at 0.0003 and falls to 0 by the end of training.
-- **How long.** 340 minutes on a Mac with an M4, 7.4 million games.
+<TrainingSteps>
+	<Step title="It plays 512 games at a time">
+		Half against itself, a third against its own earlier versions (the last 10, saved
+		every 20 updates), the rest against [Greedy](/en/lab/greedy) and
+		[Hard](/en/lab/hard). The earlier versions and the rule bots are there so it does
+		not specialise against a single way of playing.
+	</Step>
+	<Step title="Every card played is an example">
+		The network reads the 204 numbers, gives each card a probability and plays one by
+		those probabilities. Only at the end of the game does it learn how it went: +1, 0 or
+		−1.
+	</Step>
+	<Step title="Every 32 768 cards it updates">
+		PPO goes over those cards 4 times, in batches of 4096, and moves the weights a
+		little: the cards that went better than the network expected become more likely, the
+		others less. The learning rate starts at 0.0003 and falls to 0 by the end of
+		training.
+	</Step>
+	<Step title="It is measured against Hard and PIMC">
+		Every 10 updates it plays 1000 duplicate deals against Hard, and every 50 against
+		PIMC too, always the same ones. The version that did best against PIMC is kept. Over
+		1000 deals the interval is about ±2 percentage points, so the curve wobbles.
+	</Step>
+	<Step title="It does this for 340 minutes">
+		4850 updates and 7.4 million games, on a Mac with an M4. In the figure the curve can
+		be dragged from one end to the other.
+	</Step>
+</TrainingSteps>
 
-During training the network now and then plays 1000 duplicate deals against Hard and against PIMC, always the same
-ones. The version that did best against PIMC is kept. Over 1000 deals the interval is about ±2 percentage points, so the curve
-wobbles:
+The same numbers at six points in training:
 
 | Minutes | Games played | Against Hard | Against PIMC |
 | ------: | -----------: | -----------: | -----------: |
