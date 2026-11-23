@@ -20,6 +20,8 @@ COPY web/package.json web/pnpm-lock.yaml web/
 RUN cd web && pnpm install --frozen-lockfile
 COPY engine engine
 COPY lab/results lab/results
+# The champion's training curve, for the landing page and its Lab article.
+COPY lab/training lab/training
 # The champion network, built into the engine for the site.
 COPY lab/models lab/models
 COPY web web

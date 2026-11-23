@@ -2,6 +2,8 @@
 # The pre-push hook in .githooks/ runs it on every file a push carries.
 ignore *.lock
 ignore lab/results/*.json
+# The training curve names its run's commit, as the results do.
+ignore lab/training/*.json
 warn em dash
 ignore web/pnpm-lock.yaml
 # The site's own address, public on purpose.
