@@ -99,6 +99,30 @@ pub struct Hypothesis {
 /// How many of the latest hypotheses the search keeps.
 const HYPOTHESES: usize = 8;
 
+/// One iteration of a traced search.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Iteration {
+    /// The hand it imagined for the opponent.
+    pub opponent_hand: CardSet,
+    /// The nodes it went through, from one of the bot's cards down, as indices into [`IsmctsSearch::nodes`]. The
+    /// last is the node this iteration added, unless its deal ran out of deck before it reached an untried card.
+    pub path: Vec<usize>,
+    /// The points the bot ended the deal with.
+    pub points: u8,
+}
+
+/// A node of the search tree, for drawing it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TreeNode {
+    pub card: Card,
+    /// The player who plays `card`.
+    pub mover: Player,
+    /// Index of its parent in [`IsmctsSearch::nodes`]; 0 is the root.
+    pub parent: usize,
+    /// How many iterations went through this node.
+    pub visits: u32,
+}
+
 /// The search of [`IsmctsBot`] run in steps, so a caller can stop it on a clock of its own and read what it has
 /// found so far. [`IsmctsBot::act`] runs the same search, so a step-by-step run plays the same card.
 #[derive(Clone, Debug)]
@@ -108,6 +132,8 @@ pub struct IsmctsSearch {
     tree: Vec<Node>,
     iterations: usize,
     hypotheses: Vec<Hypothesis>,
+    /// `None` unless the search is traced.
+    trace: Option<Vec<Iteration>>,
 }
 
 impl IsmctsSearch {
@@ -117,7 +143,7 @@ impl IsmctsSearch {
             obs.deck_len > 0,
             "ISMCTS searches only while the deck lasts"
         );
-        // The root's card and mover are never read.
+        // The root's card and mover mean nothing.
         let root = Node::new(obs.hand.nth(0).expect("a card in hand"), obs.player);
         IsmctsSearch {
             obs,
@@ -125,6 +151,15 @@ impl IsmctsSearch {
             tree: vec![root],
             iterations: 0,
             hypotheses: Vec::new(),
+            trace: None,
+        }
+    }
+
+    /// As [`new`](Self::new), and the search keeps every iteration for [`trace`](Self::trace).
+    pub fn traced(obs: Observation, rng: Rng) -> IsmctsSearch {
+        IsmctsSearch {
+            trace: Some(Vec::new()),
+            ..IsmctsSearch::new(obs, rng)
         }
     }
 
@@ -180,6 +215,32 @@ impl IsmctsSearch {
     /// The latest hypotheses, newest first.
     pub fn hypotheses(&self) -> impl Iterator<Item = &Hypothesis> {
         self.hypotheses.iter().rev()
+    }
+
+    /// Every iteration so far, in order; empty unless the search was built with [`traced`](Self::traced).
+    pub fn trace(&self) -> &[Iteration] {
+        self.trace.as_deref().unwrap_or_default()
+    }
+
+    /// Every node in creation order. Index 0 is the root, whose card, mover and parent mean nothing and whose
+    /// visits stay 0.
+    pub fn nodes(&self) -> Vec<TreeNode> {
+        let mut nodes: Vec<TreeNode> = self
+            .tree
+            .iter()
+            .map(|node| TreeNode {
+                card: node.card,
+                mover: node.mover,
+                parent: 0,
+                visits: node.visits,
+            })
+            .collect();
+        for (parent, node) in self.tree.iter().enumerate() {
+            for &child in &node.children {
+                nodes[child].parent = parent;
+            }
+        }
+        nodes
     }
 
     fn iterate(&mut self) {
@@ -245,5 +306,12 @@ impl IsmctsSearch {
             opponent_hand,
             points,
         });
+        if let Some(trace) = &mut self.trace {
+            trace.push(Iteration {
+                opponent_hand,
+                path,
+                points,
+            });
+        }
     }
 }

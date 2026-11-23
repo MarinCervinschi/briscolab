@@ -18,7 +18,8 @@ pub mod trick;
 
 pub use bot::{
     play_out, Bot, CardStats, EndgameBot, EndgameReason, GreedyBot, GreedyRule, HardBot, HardRule,
-    Hypothesis, IsmctsBot, IsmctsSearch, PimcBot, PpoBot, RandomBot, ShapeError,
+    Hypothesis, IsmctsBot, IsmctsSearch, Iteration, PimcBot, PimcCardStats, PimcDeal, PimcSearch,
+    PpoBot, RandomBot, ShapeError, TreeNode,
 };
 pub use card::{Card, Rank, Suit, DECK_SIZE, TOTAL_POINTS};
 pub use card_set::CardSet;

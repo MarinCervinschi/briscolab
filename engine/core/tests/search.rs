@@ -259,6 +259,133 @@ fn ismcts_reports_its_visits_and_the_hands_it_imagined() {
     }
 }
 
+#[test]
+fn pimc_run_in_steps_plays_the_card_of_one_run_and_leaves_the_same_generator() {
+    for seed in 0..10 {
+        let mut bot = PimcBot::new(12, seed);
+        // The generator goes from card to card, as the bot's own does. A search that left it elsewhere would try
+        // the next card on other deals.
+        let mut rng = Rng::new(seed);
+        random_game(seed, |game, player| {
+            if game.deck_len() == 0 {
+                return;
+            }
+            let obs = game.observation(player);
+            let mut search = PimcSearch::new(obs.clone(), 12, &mut rng);
+            for deals in [1, 4, 2, 9] {
+                search.run(deals);
+            }
+            assert_eq!(search.deals_done(), 12);
+            assert_eq!(search.best(), bot.act(&obs), "seed {seed}");
+        });
+    }
+}
+
+#[test]
+fn pimc_reports_its_deals_and_each_cards_points_on_them() {
+    for seed in 0..5 {
+        random_game(seed, |game, player| {
+            if game.deck_len() == 0 {
+                return;
+            }
+            let obs = game.observation(player);
+            let mut search = PimcSearch::new(obs.clone(), 10, &mut Rng::new(seed));
+            assert_eq!(search.determinisations(), 10);
+            assert!(search
+                .stats()
+                .iter()
+                .all(|s| s.total == 0 && s.expected_points == 0.0));
+            search.run(6);
+            let (stats, deals) = (search.stats(), search.deals());
+            assert_eq!(search.deals_done(), 6);
+            assert_eq!(deals.len(), 6);
+            let cards: Vec<Card> = stats.iter().map(|s| s.card).collect();
+            assert_eq!(cards, obs.hand.iter().collect::<Vec<_>>());
+            for deal in deals {
+                assert_eq!(
+                    deal.opponent_hand.len(),
+                    obs.hand_lens[player.next().index()]
+                );
+                assert!(deal.opponent_hand.is_disjoint(obs.hand.union(obs.seen())));
+            }
+            for (i, card) in stats.iter().enumerate() {
+                let total: u32 = deals.iter().map(|d| u32::from(d.points[i])).sum();
+                assert_eq!(card.total, total);
+                assert_eq!(card.expected_points, f64::from(total) / 6.0);
+            }
+            let most = stats.iter().map(|s| s.total).max().unwrap();
+            let first = stats.iter().find(|s| s.total == most).unwrap();
+            assert_eq!(search.best(), first.card, "seed {seed}");
+        });
+    }
+}
+
+#[test]
+fn tracing_an_ismcts_search_changes_neither_its_tree_nor_its_generator() {
+    for seed in 0..3 {
+        random_game(seed, |game, player| {
+            if game.deck_len() == 0 {
+                return;
+            }
+            let obs = game.observation(player);
+            let mut plain = IsmctsSearch::new(obs.clone(), Rng::new(seed));
+            let mut traced = IsmctsSearch::traced(obs, Rng::new(seed));
+            plain.run(150);
+            traced.run(150);
+            assert_eq!(traced.best(), plain.best(), "seed {seed}");
+            assert_eq!(traced.stats(), plain.stats(), "seed {seed}");
+            assert_eq!(traced.nodes(), plain.nodes(), "seed {seed}");
+            assert_eq!(traced.rng(), plain.rng(), "seed {seed}");
+        });
+    }
+}
+
+#[test]
+fn an_ismcts_trace_holds_every_iteration_and_its_path_through_the_tree() {
+    for seed in 0..3 {
+        random_game(seed, |game, player| {
+            if game.deck_len() == 0 {
+                return;
+            }
+            let obs = game.observation(player);
+            let mut search = IsmctsSearch::traced(obs.clone(), Rng::new(seed));
+            search.run(150);
+            let (trace, nodes) = (search.trace(), search.nodes());
+            assert_eq!(trace.len(), search.iterations());
+
+            let mut visits = vec![0; nodes.len()];
+            for iteration in trace {
+                let first = iteration.path[0];
+                assert!(first > 0 && nodes[first].parent == 0, "seed {seed}");
+                assert!(obs.hand.contains(nodes[first].card));
+                for step in iteration.path.windows(2) {
+                    assert_eq!(nodes[step[1]].parent, step[0], "seed {seed}");
+                }
+                for &node in &iteration.path {
+                    visits[node] += 1;
+                }
+            }
+            for (i, node) in nodes.iter().enumerate() {
+                assert_eq!(node.visits, visits[i], "seed {seed}");
+                assert!(i == 0 || node.parent < i);
+            }
+
+            for hypothesis in search.hypotheses() {
+                let iteration = &trace[hypothesis.iteration - 1];
+                assert_eq!(hypothesis.opponent_hand, iteration.opponent_hand);
+                assert_eq!(hypothesis.points, iteration.points);
+            }
+        });
+    }
+}
+
+#[test]
+fn an_untraced_ismcts_search_keeps_no_trace() {
+    let mut search = IsmctsSearch::new(Game::new(4).observation(Player::P0), Rng::new(4));
+    search.run(50);
+    assert!(search.trace().is_empty());
+}
+
 /// A recorded game: seed 11, ISMCTS with 200 iterations seeded 3 against Hard. The site's engine plays the same
 /// cards (web/src/engine/engine.test.ts).
 #[test]
@@ -275,4 +402,21 @@ fn recorded_ismcts_game_seed_11() {
                     1d 8s P1, 1b 8d P0";
     assert_eq!(tricks.join(", "), expected);
     assert_eq!(game.points(), [60, 60]);
+}
+
+/// A recorded game: seed 11, PIMC with 20 determinisations seeded 3 against Hard.
+#[test]
+fn recorded_pimc_game_seed_11() {
+    let mut game = Game::new(11);
+    play_out(&mut game, &mut [&mut PimcBot::new(20, 3), &mut HardBot]).unwrap();
+    let tricks: Vec<String> = game
+        .tricks()
+        .iter()
+        .map(|t| format!("{} {} {}", t.cards[0], t.cards[1], t.winner))
+        .collect();
+    let expected = "3d 4s P0, 6b 2d P1, 7c 8b P1, 5d 10s P1, 10b 3b P0, 2b 7s P0, 10d 5s P0, 6d 5b P0, 6s 1s P1, \
+                    7b 2s P1, 9b 5c P1, 4b 6c P1, 2c 3c P0, 1b 9d P1, 8d 8s P1, 9s 1d P0, 8c 1c P1, 4c 10c P0, \
+                    4d 9c P0, 7d 3s P0";
+    assert_eq!(tricks.join(", "), expected);
+    assert_eq!(game.points(), [69, 51]);
 }

@@ -3,18 +3,21 @@
 
 use briscolab_core::{
     Bot, Card, CardSet, Encoding, EndgameBot, EndgameReason, Game, GreedyBot, GreedyRule, HardBot,
-    HardRule, IsmctsSearch, Network, Observation, Outcome, Player, PpoBot, RandomBot, Rng, Trick,
-    DECK_SIZE, HAND_SIZE, PLAYERS,
+    HardRule, IsmctsSearch, Network, Observation, Outcome, PimcSearch, Player, PpoBot, RandomBot,
+    Rng, TreeNode, Trick, DECK_SIZE, HAND_SIZE, PLAYERS,
 };
 use serde_json::{json, Value};
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
 
+const PIMC_DETERMINISATIONS: usize = 100;
 const ISMCTS_ITERATIONS: usize = 1000;
 // The champion network, as `ppo` in engine/py.
 const PPO_WEIGHTS: &[u8] = include_bytes!("../../../lab/models/ppo.brnn");
 // How many neurons of each hidden layer the reasoning shows: the most active on this move.
 const SHOWN_NEURONS: usize = 10;
+// How many of PIMC's deals the reasoning shows: the latest.
+const SHOWN_DEALS: usize = 8;
 
 /// One game: the full state stays here, and JavaScript only reads what a seat can see. Each seat may have a bot,
 /// kept for the whole game as in the arena, so a seeded game plays the same cards here as in the engine's tests.
@@ -25,21 +28,28 @@ pub struct Session {
     thinking: Option<Thinking>,
 }
 
-/// A seat's bot. ISMCTS keeps only its generator between cards: its search is built afresh for each one.
+/// A seat's bot. PIMC and ISMCTS keep only their generator between cards: their search is built afresh for each one.
 #[derive(Clone)]
 enum SeatBot {
     Random(RandomBot),
     Greedy,
     Hard,
     Endgame,
+    Pimc { determinisations: usize, rng: Rng },
     Ismcts { iterations: usize, rng: Rng },
     Ppo { bot: PpoBot, network: Arc<Network> },
 }
 
-/// The card being chosen: decided at once, or an ISMCTS search that runs in steps.
+/// The card being chosen: decided at once, or a search that runs in steps, PIMC's over its deals and ISMCTS's over
+/// its iterations.
 enum Thinking {
     Chosen(Card, Value),
-    Search { search: IsmctsSearch, budget: usize },
+    Sampling(PimcSearch),
+    Search {
+        search: IsmctsSearch,
+        budget: usize,
+        traced: bool,
+    },
 }
 
 #[wasm_bindgen]
@@ -54,7 +64,8 @@ impl Session {
         }
     }
 
-    /// Seats a bot: `random`, `greedy`, `hard`, `endgame`, `ismcts` (1000 iterations), `ismcts:<n>` or `ppo`.
+    /// Seats a bot: `random`, `greedy`, `hard`, `endgame`, `pimc` (100 determinisations), `pimc:<n>`, `ismcts` (1000
+    /// iterations), `ismcts:<n>` or `ppo`.
     #[wasm_bindgen(js_name = seatBot)]
     pub fn seat_bot(&mut self, seat: u8, bot: &str, seed: u32) -> Result<(), JsError> {
         let player = seat_player(seat)?;
@@ -105,6 +116,16 @@ impl Session {
 
     /// Starts the bot of the player to move on its card, from that player's observation.
     pub fn think(&mut self) -> Result<(), JsError> {
+        self.start_thinking(false)
+    }
+
+    /// As `think`, and an ISMCTS search keeps every iteration for `trace`.
+    #[wasm_bindgen(js_name = thinkTraced)]
+    pub fn think_traced(&mut self) -> Result<(), JsError> {
+        self.start_thinking(true)
+    }
+
+    fn start_thinking(&mut self, traced: bool) -> Result<(), JsError> {
         let player = self
             .game
             .to_play()
@@ -130,8 +151,11 @@ impl Session {
                     json!({ "kind": "rule", "bot": "hard", "rule": hard_rule(rule) }),
                 ))
             }
-            // With the deck empty ISMCTS and the network play exactly, as Endgame does.
-            SeatBot::Endgame | SeatBot::Ismcts { .. } | SeatBot::Ppo { .. }
+            // With the deck empty PIMC, ISMCTS and the network play exactly, as Endgame does.
+            SeatBot::Endgame
+            | SeatBot::Pimc { .. }
+            | SeatBot::Ismcts { .. }
+            | SeatBot::Ppo { .. }
                 if obs.deck_len == 0 =>
             {
                 let (card, reason) = EndgameBot::choose(&obs);
@@ -145,28 +169,47 @@ impl Session {
                 let card = bot.act(&obs);
                 chosen((card, network_reasoning(&obs, network, bot.encoding())))
             }
-            SeatBot::Ismcts { iterations, rng } => Thinking::Search {
-                search: IsmctsSearch::new(obs, rng.clone()),
-                budget: *iterations,
-            },
+            // PIMC draws all of a card's numbers here, so the seat's generator is already where the arena's bot
+            // leaves it.
+            SeatBot::Pimc {
+                determinisations,
+                rng,
+            } => Thinking::Sampling(PimcSearch::new(obs, *determinisations, rng)),
+            SeatBot::Ismcts { iterations, rng } => {
+                let search = if traced {
+                    IsmctsSearch::traced
+                } else {
+                    IsmctsSearch::new
+                };
+                Thinking::Search {
+                    search: search(obs, rng.clone()),
+                    budget: *iterations,
+                    traced,
+                }
+            }
         });
         Ok(())
     }
 
-    /// Runs up to `iterations` more iterations of a search, never past its budget; returns whether the bot has
-    /// its card.
+    /// Runs a search for up to `iterations` more deals of PIMC or iterations of ISMCTS, never past its budget;
+    /// returns whether the bot has its card.
     pub fn step(&mut self, iterations: u32) -> bool {
-        if let Some(Thinking::Search { search, budget }) = &mut self.thinking {
-            let left = budget.saturating_sub(search.iterations());
-            search.run(left.min(iterations as usize));
+        match &mut self.thinking {
+            Some(Thinking::Sampling(search)) => search.run(iterations as usize),
+            Some(Thinking::Search { search, budget, .. }) => {
+                let left = budget.saturating_sub(search.iterations());
+                search.run(left.min(iterations as usize));
+            }
+            _ => {}
         }
         self.done()
     }
 
-    /// Whether the bot has its card: at once for the instant bots, at the end of its budget for ISMCTS.
+    /// Whether the bot has its card: at once for the instant bots, at the end of its budget for PIMC and ISMCTS.
     pub fn done(&self) -> bool {
         match &self.thinking {
-            Some(Thinking::Search { search, budget }) => search.iterations() >= *budget,
+            Some(Thinking::Sampling(search)) => search.deals_done() >= search.determinisations(),
+            Some(Thinking::Search { search, budget, .. }) => search.iterations() >= *budget,
             _ => true,
         }
     }
@@ -175,9 +218,25 @@ impl Session {
     pub fn reasoning(&self) -> Result<String, JsError> {
         match &self.thinking {
             Some(Thinking::Chosen(_, reasoning)) => Ok(reasoning.to_string()),
-            Some(Thinking::Search { search, budget }) => {
+            Some(Thinking::Sampling(search)) => Ok(sampling_reasoning(search).to_string()),
+            Some(Thinking::Search { search, budget, .. }) => {
                 Ok(search_reasoning(search, *budget).to_string())
             }
+            None => Err(JsError::new("no bot is thinking")),
+        }
+    }
+
+    /// The whole search so far, as JSON: every deal of PIMC, or the tree and every iteration of an ISMCTS search
+    /// started by `thinkTraced`. An error for anything else.
+    pub fn trace(&self) -> Result<String, JsError> {
+        match &self.thinking {
+            Some(Thinking::Sampling(search)) => Ok(sampling_trace(search).to_string()),
+            Some(Thinking::Search {
+                search,
+                traced: true,
+                ..
+            }) => Ok(search_trace(search).to_string()),
+            Some(_) => Err(JsError::new("this bot keeps no trace")),
             None => Err(JsError::new("no bot is thinking")),
         }
     }
@@ -191,6 +250,12 @@ impl Session {
             .ok_or_else(|| JsError::new("the game is over"))?;
         let card = match self.thinking.take() {
             Some(Thinking::Chosen(card, _)) => card,
+            Some(Thinking::Sampling(search)) => {
+                if search.deals_done() == 0 {
+                    return Err(JsError::new("the search has not started"));
+                }
+                search.best()
+            }
             Some(Thinking::Search { search, .. }) => {
                 if search.iterations() == 0 {
                     return Err(JsError::new("the search has not started"));
@@ -209,6 +274,17 @@ impl Session {
 }
 
 fn make_bot(bot: &str, seed: u64) -> Result<SeatBot, JsError> {
+    if let Some(n) = bot.strip_prefix("pimc:") {
+        let determinisations = n
+            .parse()
+            .ok()
+            .filter(|&n| n > 0)
+            .ok_or_else(|| JsError::new("pimc:<n> needs n > 0"))?;
+        return Ok(SeatBot::Pimc {
+            determinisations,
+            rng: Rng::new(seed),
+        });
+    }
     if let Some(n) = bot.strip_prefix("ismcts:") {
         let iterations = n
             .parse()
@@ -225,6 +301,10 @@ fn make_bot(bot: &str, seed: u64) -> Result<SeatBot, JsError> {
         "greedy" => Ok(SeatBot::Greedy),
         "hard" => Ok(SeatBot::Hard),
         "endgame" => Ok(SeatBot::Endgame),
+        "pimc" => Ok(SeatBot::Pimc {
+            determinisations: PIMC_DETERMINISATIONS,
+            rng: Rng::new(seed),
+        }),
         "ismcts" => Ok(SeatBot::Ismcts {
             iterations: ISMCTS_ITERATIONS,
             rng: Rng::new(seed),
@@ -260,6 +340,10 @@ fn card(c: Card) -> Value {
 
 fn cards(set: CardSet) -> Vec<Value> {
     set.iter().map(card).collect()
+}
+
+fn indices(set: CardSet) -> Vec<u8> {
+    set.iter().map(Card::index).collect()
 }
 
 fn trick(t: &Trick) -> Value {
@@ -377,6 +461,56 @@ fn search_reasoning(search: &IsmctsSearch, budget: usize) -> Value {
         "hypotheses": search
             .hypotheses()
             .map(|h| json!({ "iteration": h.iteration, "hand": cards(h.opponent_hand), "points": h.points }))
+            .collect::<Vec<_>>(),
+    })
+}
+
+fn sampling_reasoning(search: &PimcSearch) -> Value {
+    let stats = search.stats();
+    let samples = search.deals().iter().enumerate().rev().take(SHOWN_DEALS);
+    json!({
+        "kind": "sampling",
+        "deals": search.deals_done(),
+        "budget": search.determinisations(),
+        "cards": stats
+            .iter()
+            .map(|s| json!({ "card": card(s.card), "expectedPoints": s.expected_points }))
+            .collect::<Vec<_>>(),
+        "samples": samples
+            .map(|(i, d)| {
+                json!({ "deal": i + 1, "hand": cards(d.opponent_hand), "points": d.points[..stats.len()] })
+            })
+            .collect::<Vec<_>>(),
+    })
+}
+
+fn sampling_trace(search: &PimcSearch) -> Value {
+    let stats = search.stats();
+    json!({
+        "kind": "sampling",
+        "deck": cards(CardSet::FULL),
+        "cards": stats.iter().map(|s| s.card.index()).collect::<Vec<_>>(),
+        "deals": search
+            .deals()
+            .iter()
+            .map(|d| json!({ "hand": indices(d.opponent_hand), "points": d.points[..stats.len()] }))
+            .collect::<Vec<_>>(),
+    })
+}
+
+fn search_trace(search: &IsmctsSearch) -> Value {
+    let nodes = search.nodes();
+    let node = |n: &TreeNode| json!({ "card": n.card.index(), "mover": n.mover.index(), "parent": n.parent });
+    // The root's card, mover and parent mean nothing.
+    let root = json!({ "card": null, "mover": null, "parent": null });
+    json!({
+        "kind": "search",
+        "deck": cards(CardSet::FULL),
+        "nodes": std::iter::once(root).chain(nodes[1..].iter().map(node)).collect::<Vec<_>>(),
+        "iterations": search
+            .trace()
+            .iter()
+            .map(|i| json!({ "hand": indices(i.opponent_hand), "path": i.path, "points": i.points }))
             .collect::<Vec<_>>(),
     })
 }
