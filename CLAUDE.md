@@ -3,12 +3,12 @@
 A lab for two-player Briscola bots, with a site to play against them. Product and decisions: `SPEC.md`; the site's design: `DESIGN.md`.
 The rules the engine implements: `docs/rules.md`.
 
-**Status (2026-11-09): milestone 5, the RL bot, tracked in epic #13 and its sub-issues.** The engine (`engine/core`), its Python binding (`engine/py`),
+**Status (2026-11-23): milestones 1 to 5 are done, and the landing page and the arena of issue #10 are built.** The engine (`engine/core`), its Python binding (`engine/py`),
 the arena (`lab/`, logging to MLflow), the search bots and the network bot exist; `ppo` is the champion (59.7% [59.1, 60.4]
 against PIMC over 10 000 duplicate deals, `lab/results/ppo.json`): three layers of 512 trained with annealing for 340
 minutes, which beat the previous network, two layers of 256, 51.8% [51.2, 52.5] over 10 000 duplicate deals. `web/` has its
-scaffold (static, bilingual, offline); it plays the five levels (the fifth is `ppo`) and holds the Lab. It is deployed to
-`briscolab.cervinschi.site`.
+scaffold (static, bilingual, offline): a landing page, the arena with the seven bots, the five levels to play (the fifth is `ppo`)
+and the Lab. It is deployed to `briscolab.cervinschi.site`.
 
 ## Layout
 
@@ -19,6 +19,7 @@ scaffold (static, bilingual, offline); it plays the five levels (the fifth is `p
   (results, bot articles) with Fumadocs under `/lab`. Same house style as TriviaMore and Zuppapp: tabs +
   semicolons (Prettier), `@/` for `src/`.
 - `Dockerfile` at the root builds the site and nginx serves it (`web/nginx.conf`); Coolify rebuilds it from `main`.
+  It copies `lab/results`, `lab/models` and `lab/training`, which the site reads.
   The deploy itself (the Coolify app, its Terraform) lives in a private infra repo, never here.
 
 ## Engine
@@ -47,9 +48,14 @@ scaffold (static, bilingual, offline); it plays the five levels (the fifth is `p
 - The bots explain their card next to `act`: `GreedyBot::choose` and `HardBot::choose` return the rule that fired,
   `EndgameBot::choose` that rule or every card's exact result (`solve_each`), and `IsmctsSearch` is ISMCTS in
   steps (`run`, `stats`, `hypotheses`, `best`), which `IsmctsBot::act` runs in one go with the same random numbers.
+  `PimcSearch` is PIMC in steps the same way (`run`, `stats`, `deals`, `best`). A search built with
+  `IsmctsSearch::traced` also keeps every iteration (`trace`: the hand imagined, the path, the points) and gives its
+  tree (`nodes`), for the site to replay; tracing changes neither the card nor the generator.
 - `engine/wasm` (crate `briscolab-wasm`, deps `wasm-bindgen` and `serde_json`): translation only. A `Session` holds
   the game and a bot per seat for the whole game, as the arena does; the worker reads what a seat sees and the
-  bot's reasoning as JSON. Bots by name in its `make_bot`. `wasm-bindgen-cli` must match the crate's version
+  bot's reasoning as JSON. Bots by name in its `make_bot`, all seven of the arena. `thinkTraced` is `think` with an
+  ISMCTS search that keeps its trace, and `trace` gives a whole search as JSON (PIMC's deals, or ISMCTS's tree and
+  iterations). `wasm-bindgen-cli` must match the crate's version
   (0.2.129): `cargo install wasm-bindgen-cli --version 0.2.129 --locked`.
 - Seats are `Player::P0` and `P1`; `Game::new(seed)` has `P1` deal, so `P0` leads. `Game::from_deck` deals a
   given order, for hand-built tests.
@@ -59,8 +65,9 @@ scaffold (static, bilingual, offline); it plays the five levels (the fifth is `p
   every bot honours, legal moves and reproducibility, plus each deterministic bot's choices; a new bot goes into
   the list in `bots()` there), `tests/network.rs` (the encoding, the weights file, the forward pass and the network bot), `tests/training.rs` (when a waiting seat is asked), `tests/search.rs` (determinisation shows the player exactly their observation; the
   solver on a hand-traced endgame and its guarantee against any opponent; PIMC and ISMCTS play exactly once the
-  deck is empty; ISMCTS in steps; a recorded ISMCTS game, which `web/src/engine/engine.test.ts` replays in
-  WebAssembly).
+  deck is empty; both in steps, and ISMCTS traced; a recorded PIMC game and a recorded ISMCTS game, which
+  `web/src/engine/engine.test.ts` replays in WebAssembly). `engine/wasm/tests/session.rs` checks that a `Session`
+  plays the cards of the bots in `core`.
 - Tests build with `opt-level = 2` (`[profile.test]` in `engine/Cargo.toml`) because the search bots are slow
   unoptimised; overflow checks stay on.
 - Rust comes from Homebrew's keg-only `rustup`: put `/opt/homebrew/opt/rustup/bin` on `PATH`.
@@ -95,6 +102,8 @@ cargo build -p briscolab-core --target wasm32-unknown-unknown
 - The unit of the arena is the duplicate deal: a bot's score is the mean of its two games (a draw counts half),
   and a pair is decisive when the score's interval excludes 50%. Every pair plays the same seeds.
 - Published results go to `lab/results/` as JSON, written from a clean tree so `git_commit` has no `-dirty`.
+- `lab/training/ppo.json` is the champion's training curve, for the site: the scores the run printed while it
+  trained, with its config. `experiments/training_curve.py` writes it from a run's folder and log.
 
 ```bash
 cd lab
@@ -111,11 +120,33 @@ MLFLOW_TRACKING_URI=<tracking uri> uv run briscolab-arena --deals 10000 --mlflow
 ## Web
 
 - `web/` is a TanStack Start app prerendered to static files in `dist/client`: every route exists as HTML, the game
-  route (`/play`) renders on the client only (`ssr: false`). Its design is `DESIGN.md`; the tokens are in
+  routes (`/play`, `/watch`) render on the client only (`ssr: false`). Its design is `DESIGN.md`; the tokens are in
   `src/styles/globals.css`.
+- `/` is the landing page (`src/components/landing/`) and `/arena` the page a player works in: the seven bots
+  (`src/lib/bots.ts`) ranked by the published round robin named in `LEADERBOARD_RUN` (`src/lib/lab/results.ts`),
+  with "Sfida" for the five levels and a pair to watch. A game goes back to `/arena`.
+- The pages show real hands before the engine loads: `pnpm exhibits` (`scripts/exhibits.mjs`) records what the
+  engine answers on the deals of `src/exhibits/seeds.ts` into `src/exhibits/data/` (generated, ignored), and
+  `dev`, `build`, `test` and `typecheck` run it after `pnpm wasm`. `src/engine/consult.ts` is the one place that
+  puts a hand to several bots: the script runs it for the recorded deals and the worker for a seed the visitor
+  types (the `consult` request). `src/exhibits/replay.ts` plays a recorded search back to any moment; it only
+  counts.
+- Motion outside the game is anime.js through `src/lib/motion.ts` (parts that rise as they scroll into view, the
+  clocks that replay a recording, the pool of light under the pointer); entrances on a first screen are the CSS
+  utilities `rise-in`, `grow-x` and `pop-in`, so a prerendered page does not flash. Pages cross-fade with view
+  transitions (`defaultViewTransition` in `src/router.tsx`), never on a page's first render or in a tab that is not
+  on screen: a transition waits for a frame, and a client-only page would stay blank until one comes. `cn` only joins class names: two utilities for the
+  same property do not override each other.
+- The look is shared by every page, the table included: `Atmosphere` behind the page, the utilities `panel`,
+  `panel-hot`, `felt`, `glass`, `action` and `card-lit` in `globals.css`, `Chip` for a label on glass, the icons of
+  `src/components/icons.tsx`. Orange as text is `text-signal-ink`, never `text-signal`. Whole numbers go through
+  `count` (`src/lib/numbers.ts`), a radiogroup of buttons takes its arrow keys from `src/lib/radio.ts`, and every
+  route sets its title in `head` with `pageTitle` (`src/lib/title.ts`). On a site page the header and the footer
+  stand beside `<main id="main">`, which the header's skip link targets.
 - Strings come from Paraglide: `messages/it.json` and `messages/en.json`, compiled to `src/paraglide/` (generated,
   ignored). Italian is at the root, English under `/en`; the locale lives only in the URL. A new string goes into
-  both files with the same key.
+  both files with the same key. `pnpm i18n` and the Vite plugin compile them with the same strategy (`url`,
+  `baseLocale`): with any other, a running dev server sends `/en` pages to the Italian ones.
 - PWA: vite-plugin-pwa writes the manifest and `registerSW.js`; it cannot write the service worker inside a Start
   build, so `scripts/sw.mjs` runs Workbox after `vite build` and precaches every prerendered page. `pnpm icons`
   redraws the icons in `public/`.
@@ -132,7 +163,8 @@ MLFLOW_TRACKING_URI=<tracking uri> uv run briscolab-arena --deals 10000 --mlflow
   without a seed gets one in the URL.
 - `/watch?bots=<a>,<b>&seed=…` is two bots playing each other (`src/lib/game/watch.ts`, `WatchRunner`): the
   worker seats a bot in each seat and sends both seats' views, and the runner plays card after card with pause, one
-  card at a time and speed 1×, 2×, 4×. The bots are the five levels' (`WATCH_BOTS` in `src/lib/levels.ts`).
+  card at a time and speed 1×, 2×, 4×. Any two of the seven bots can be watched (`parseBots` in
+  `src/lib/levels.ts`); a person plays only the five levels.
 - Settings (`src/lib/settings.ts`, the `/settings` page): the card back, the theme and sound, in `localStorage` behind
   try/catch, so blocked storage only loses the choice. A script in the head sets `data-theme` before the first
   paint. `CardBack` draws the chosen back. Sounds (`src/lib/sound.ts`, files in `public/sounds`) play through the
@@ -143,13 +175,15 @@ MLFLOW_TRACKING_URI=<tracking uri> uv run briscolab-arena --deals 10000 --mlflow
   hand, each with its answer, so no rule runs outside the engine.
 - Umami (`src/lib/analytics.ts`) counts page views and sends one `game_end` event per finished game. Its script's
   address and site id are build arguments (`VITE_UMAMI_SCRIPT_URL`, `VITE_UMAMI_WEBSITE_ID`) set by the deploy; without
-  them nothing is sent. `/credits` holds the card credits and the privacy note.
+  them nothing is sent. `/credits` holds the licences only: the cards, the robots, the sounds and the code.
 - The Lab is Fumadocs UI under `/lab` and `/en/lab`, themed with the site's tokens in `globals.css`. Articles are
   `content/lab/<name>.mdx` (Italian) and `<name>.en.mdx` (English), ordered by `meta.json`. Every file in
   `lab/results` gets a page at `/lab/runs/<name>` with no code change. The charts (`src/components/lab/charts.tsx`)
-  are HTML and CSS rendered at build, and an article uses them as `<Ratings run="ismcts" />`. On a static site
-  the loaders are server functions with `staticFunctionMiddleware`, and search is the index prerendered at
-  `/api/search`.
+  are HTML and CSS rendered at build, and an article uses them as `<Ratings run="ismcts" />`. An article explains
+  a method in steps with `<PimcSteps>`, `<IsmctsSteps>` or `<TrainingSteps>` around its `<Step title="…">`s
+  (`src/components/lab/stepper.tsx`): the figures replay the featured deal's exhibits, and the training curve reads
+  `lab/training/ppo.json`. On a static site the loaders are server functions with `staticFunctionMiddleware`, and
+  search is the index prerendered at `/api/search`.
 
 ```bash
 cd web

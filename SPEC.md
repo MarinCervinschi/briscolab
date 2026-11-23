@@ -37,6 +37,7 @@ Decided on 2026-10-28 in an interview (decision 11 revised and 17 added the same
 | 24  | Training runs    | **At night on the Mac, on all cores** (2026-11-02), CPU only, one run per night under `caffeinate` so the Mac does not sleep. An always-on home server was checked and left out: a CPU from 2014 without AVX2, slower in a whole day than the Mac in one night. Revises decision 10 where it names MPS | The Mac is free at night and much faster; a benchmark on two machines was more work than it saves |
 | 25  | Training budget  | **No fixed budget** (2026-11-02): start with runs, watch how the network learns, then decide how far to go from what turns out feasible and hard. During a run it plays 1000 duplicate deals against Hard and against PIMC at regular intervals, logged to MLflow | Nobody knows yet how long it needs; a cap set now would be a guess |
 | 26  | Champion network | **Three layers of 512, learning rate annealed to 0, 340 minutes** (2026-11-09): it beat the first champion, two layers of 256, 51.8% [51.2, 52.5] over 10 000 duplicate deals, and PIMC 59.7% [59.1, 60.4]. Tried and dropped, each against the first champion: the mixed reward of decision 21 (50.8% for the champion), a critic that also reads the hidden cards (52.6%), both for 340 minutes (50.0%, a draw), PIMC with the network in its simulations (57.1%) and PIMC choosing between the network's two best cards (50.4%, a draw) | Only a larger network trained for longer beat it; the other variants lost or drew in the arena |
+| 27  | Landing and arena | **A landing page at `/` and the arena at `/arena`** (2026-11-23, issue #10). The landing shows pieces of the game's interface replaying what the engine answered on a few fixed deals, recorded at build time by `web/scripts/exhibits.mjs`; the engine starts in the browser only when the visitor types a deal of their own. The arena is the leaderboard of the published round robin: a person challenges one of the five levels, or watches any two of the seven bots. For that PIMC joins the browser engine, run in steps as ISMCTS is, under the same one-second cap; it still has no level. The Lab's articles on PIMC, ISMCTS and PPO explain their method in steps on the featured deal | A recording is real, the same on every visit and costs no engine download before the first screen; one page for the bots makes challenging one and watching two the same gesture |
 
 ## Architecture
 
@@ -69,23 +70,29 @@ The engine is the only place that knows the rules. The lab and the site never re
    the site only if its interval against PIMC is above 50%; first it has to beat Hard.
    Done on 2026-11-10: the network beats PIMC 59.7% [59.1, 60.4] ([lab/results/ppo.json](lab/results/ppo.json)),
    is the Champion level and has its article at `/lab/ppo`; decision 26 records the network.
+6. **Landing and arena (v1.1)** (issue [#10](https://github.com/MarinCervinschi/briscolab/issues/10), decision 27):
+   the landing page, the arena page and the Lab's figures in steps. Built on 2026-11-23.
 
-## Screens (site v1)
+## Screens
 
-1. **Home**: choose a level and start a game. Five levels, each one bot: Easy (Greedy), Medium (Hard), Hard
+1. **Landing** (`/`, since 2026-11-23): what the lab made, shown by the bots' reasoning on real hands; its one
+   action leads to the arena. Its design is in `DESIGN.md`.
+2. **Arena** (`/arena`, since 2026-11-23; before it, the home): the seven bots ranked by the published round
+   robin. A person challenges a bot at one of five levels, each one bot: Easy (Greedy), Medium (Hard), Hard
    (Endgame), Expert (ISMCTS, which can stop at any iteration and so fits a time budget), Champion (PPO, the
-   network, added on 2026-11-03 once it beat PIMC in the arena).
-2. **Game**: the bot's hand face down, briscola under the deck, points at the end. On a phone, a portrait table
+   network, added on 2026-11-03 once it beat PIMC in the arena). Or picks any two bots and watches them play.
+3. **Game**: the bot's hand face down, briscola under the deck, points at the end. On a phone, a portrait table
    with your three cards at the thumb, tap to play. On desktop, a wide table with the tricks taken and the cards
    played in view; click or press 1–3 to play. The bot thinks in view: for ISMCTS the hands it imagines for you
    and a bar per card growing with the iterations, for PPO the probability the network gives each card, for Endgame each card's exact result, for Greedy and Hard the
    rule that fired. Whatever would give away the bot's hand is blurred until the player reveals it; the point is
    to watch how the bot reasons, not to beat it at all costs.
-3. **Result**: score, a replay of the tricks with the bot's reasoning at every move.
-4. **Lab** (Fumadocs, `/lab`): the arena leaderboard with intervals, an article per bot on how it thinks, the
-   arena method, and a page per published run.
-5. **Settings**: the card back, the theme, animations, fast thinking.
-6. **Credits / privacy**: card attribution, the Umami note.
+4. **Result**: score, a replay of the tricks with the bot's reasoning at every move.
+5. **Lab** (Fumadocs, `/lab`): the arena leaderboard with intervals, an article per bot on how it thinks, with a
+   figure in steps for PIMC, ISMCTS and the network's training, the arena method, and a page per published run.
+6. **Settings**: the card back, the theme, animations, fast thinking.
+7. **Credits**: the licences only, for the cards (every file with its source), the robots, the sounds and the
+   code. The note on what Umami counts was dropped on 2026-11-23.
 
 ## Open questions
 
