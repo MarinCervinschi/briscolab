@@ -36,6 +36,7 @@ Decided on 2026-10-28 in an interview (decision 11 revised and 17 added the same
 | 23  | Environment      | **A vectorised environment in `engine/py`** (2026-11-02): one object holds many games (for example 512); Python passes the network's cards for all of them in one call, and Rust plays them, moves Greedy or Hard where they are the opponent, ends each game with the solver and returns the encoded observations, masks and rewards in bulk. Its cards per second are measured before PPO is written. PettingZoo leaves this milestone. Revises decision 7 where it names PettingZoo | One call per card through Python costs more than the card itself, and PPO needs tens of millions of cards; nobody needs the PettingZoo interface yet |
 | 24  | Training runs    | **At night on the Mac, on all cores** (2026-11-02), CPU only, one run per night under `caffeinate` so the Mac does not sleep. An always-on home server was checked and left out: a CPU from 2014 without AVX2, slower in a whole day than the Mac in one night. Revises decision 10 where it names MPS | The Mac is free at night and much faster; a benchmark on two machines was more work than it saves |
 | 25  | Training budget  | **No fixed budget** (2026-11-02): start with runs, watch how the network learns, then decide how far to go from what turns out feasible and hard. During a run it plays 1000 duplicate deals against Hard and against PIMC at regular intervals, logged to MLflow | Nobody knows yet how long it needs; a cap set now would be a guess |
+| 26  | Champion network | **Three layers of 512, learning rate annealed to 0, 340 minutes** (2026-11-09): it beat the first champion, two layers of 256, 51.8% [51.2, 52.5] over 10 000 duplicate deals, and PIMC 59.7% [59.1, 60.4]. Tried and dropped, each against the first champion: the mixed reward of decision 21 (50.8% for the champion), a critic that also reads the hidden cards (52.6%), both for 340 minutes (50.0%, a draw), PIMC with the network in its simulations (57.1%) and PIMC choosing between the network's two best cards (50.4%, a draw) | Only a larger network trained for longer beat it; the other variants lost or drew in the arena |
 
 ## Architecture
 
@@ -66,6 +67,8 @@ The engine is the only place that knows the rules. The lab and the site never re
    `lab/`, logged to MLflow; the arena. Done means: the arena has run 10 000 duplicate deals between the network
    and PIMC, and the result is in `lab/results/` and in a Lab article, whether the network wins or not. It joins
    the site only if its interval against PIMC is above 50%; first it has to beat Hard.
+   Done on 2026-11-10: the network beats PIMC 59.7% [59.1, 60.4] ([lab/results/ppo.json](lab/results/ppo.json)),
+   is the Champion level and has its article at `/lab/ppo`; decision 26 records the network.
 
 ## Screens (site v1)
 
@@ -86,10 +89,7 @@ The engine is the only place that knows the rules. The lab and the site never re
 
 ## Open questions
 
-- The result plus a small share of the point margin as the reward (decision 21): the first variant if training
-  stalls.
 - PIMC at 10 determinisations in the pool (decision 22): if the network stalls at Hard's level.
 - A pure network over all 20 tricks (decision 18): a later experiment for the Lab.
 - A PettingZoo interface over the environment (decision 23): only if the environment is published for others.
-- The network's size: two layers of 256 is the starting guess, tuned in the runs.
 
