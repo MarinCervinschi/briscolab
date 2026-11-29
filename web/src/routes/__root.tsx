@@ -9,6 +9,9 @@ import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import globalsCss from "@/styles/globals.css?url";
 
+// Link previews need absolute addresses; the images are made by `pnpm og`, one per language.
+const SITE_URL = "https://briscolab.cervinschi.site";
+
 export const Route = createRootRoute({
 	head: () => ({
 		meta: [
@@ -20,6 +23,16 @@ export const Route = createRootRoute({
 			{ name: "theme-color", content: "#02070A" },
 			{ title: "Briscolab" },
 			{ name: "description", content: m.site_description() },
+			{ property: "og:type", content: "website" },
+			{ property: "og:site_name", content: "Briscolab" },
+			{ property: "og:title", content: "Briscolab" },
+			{ property: "og:description", content: m.site_description() },
+			{ property: "og:locale", content: getLocale() === "it" ? "it_IT" : "en_US" },
+			{ property: "og:image", content: `${SITE_URL}/og-${getLocale()}.png` },
+			{ property: "og:image:width", content: "1200" },
+			{ property: "og:image:height", content: "630" },
+			{ property: "og:image:alt", content: m.site_description() },
+			{ name: "twitter:card", content: "summary_large_image" },
 		],
 		links: [
 			{ rel: "stylesheet", href: globalsCss },

@@ -14,6 +14,7 @@
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"icons": "node scripts/make-icons.mjs",
+		"og": "node scripts/make-og.mjs",
 		"bots": "node scripts/make-bots.mjs",
 		"i18n": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --strategy url baseLocale",
 		"exhibits": "node scripts/exhibits.mjs",
