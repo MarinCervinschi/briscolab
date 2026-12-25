@@ -31,7 +31,7 @@ ARG VITE_UMAMI_WEBSITE_ID
 # The prerender starts a server on localhost and fetches 127.0.0.1; in a container localhost resolves to ::1 first.
 RUN cd web && NODE_OPTIONS=--dns-result-order=ipv4first pnpm build
 
-FROM nginx:1.29-alpine
+FROM nginx:1.31-alpine
 COPY web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/web/dist/client /usr/share/nginx/html
 EXPOSE 8080
